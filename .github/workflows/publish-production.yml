@@ -1,0 +1,73 @@
+name: Publish Production
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deployment
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    name: Preview production deployment
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout test repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate deployment files
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Release commit: $GITHUB_SHA"
+
+          for file in index.html admin.html staff.html; do
+            test -s "$file"
+            echo "OK: $file"
+          done
+
+          echo "Protected files:"
+          echo "firebase-config.js"
+          echo "schedule.json"
+          echo "schedule.csv"
+
+      - name: Check production repository
+        env:
+          GH_TOKEN: ${{ secrets.PRODUCTION_DEPLOY_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          test -n "$GH_TOKEN"
+
+          REPO="pohanyeh/morning-meeting"
+
+          echo "Production commit:"
+          gh api "repos/$REPO/commits/main" --jq '.sha'
+
+          echo "Production files:"
+          gh api "repos/$REPO/contents/" --jq '.[].name'
+
+          if gh api "repos/$REPO/contents/firebase-config.js" \
+            --silent 2>/dev/null; then
+            echo "Production config exists."
+          else
+            echo "WARNING: Production config not verified."
+            echo "Live deployment must remain disabled."
+          fi
+
+      - name: Deployment preview
+        run: |
+          echo "DRY RUN ONLY"
+          echo "Files proposed for deployment:"
+          echo "index.html"
+          echo "admin.html"
+          echo "staff.html"
+          echo "No production files were modified."
