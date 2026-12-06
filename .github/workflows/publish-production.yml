@@ -2,6 +2,11 @@ name: Publish Production
 
 on:
   workflow_dispatch:
+    inputs:
+      release_sha:
+        description: "Verified test commit SHA (40 characters)"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -11,63 +16,116 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  preview:
-    name: Preview production deployment
+  validate:
+    name: Validate production release
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
     steps:
-      - name: Checkout test repository
-        uses: actions/checkout@v4
+      - name: Validate release SHA
+        env:
+          RELEASE_SHA: ${{ inputs.release_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          echo "Release SHA: $RELEASE_SHA"
+
+      - name: Checkout verified release
+        uses: actions/checkout@v5
         with:
+          ref: ${{ inputs.release_sha }}
+          fetch-depth: 0
           persist-credentials: false
 
-      - name: Validate deployment files
-        shell: bash
+      - name: Validate release files
+        env:
+          RELEASE_SHA: ${{ inputs.release_sha }}
         run: |
           set -euo pipefail
 
-          echo "Release commit: $GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          git merge-base --is-ancestor "$RELEASE_SHA" origin/main
 
           for file in index.html admin.html staff.html; do
+            test -f "$file"
+            test ! -L "$file"
             test -s "$file"
+            grep -Fq 'firebase-config.js' "$file"
             echo "OK: $file"
           done
 
-          echo "Protected files:"
-          echo "firebase-config.js"
-          echo "schedule.json"
-          echo "schedule.csv"
+          test -s firebase-config.js
 
-      - name: Check production repository
+          grep -Eq 'projectId:[[:space:]]*"morning-meeting-test"' \
+            firebase-config.js
+
+          echo "Test Firebase project verified."
+
+      - name: Validate production configuration
         env:
           GH_TOKEN: ${{ secrets.PRODUCTION_DEPLOY_TOKEN }}
         run: |
           set -euo pipefail
 
-          test -n "$GH_TOKEN"
-
           REPO="pohanyeh/morning-meeting"
+          SHA=$(gh api "repos/$REPO/commits/main" --jq '.sha')
 
-          echo "Production commit:"
-          gh api "repos/$REPO/commits/main" --jq '.sha'
+          echo "Production commit: $SHA"
 
-          echo "Production files:"
-          gh api "repos/$REPO/contents/" --jq '.[].name'
+          CONFIG="$RUNNER_TEMP/production-config.mjs"
 
-          if gh api "repos/$REPO/contents/firebase-config.js" \
-            --silent 2>/dev/null; then
-            echo "Production config exists."
-          else
-            echo "WARNING: Production config not verified."
-            echo "Live deployment must remain disabled."
+          gh api \
+            "repos/$REPO/contents/firebase-config.js?ref=$SHA" \
+            --jq '.content' | base64 --decode > "$CONFIG"
+
+          test -s "$CONFIG"
+          node --check "$CONFIG"
+
+          grep -Eq 'projectId:[[:space:]]*"tucheng-morning-meeting"' "$CONFIG"
+
+          grep -Fq 'tucheng-morning-meeting.firebaseapp.com' "$CONFIG"
+
+          grep -Fq '/morning-meeting/' "$CONFIG"
+
+          if grep -Fq 'morning-meeting-test' "$CONFIG"; then
+            echo "ERROR: Test configuration detected."
+            exit 1
           fi
 
-      - name: Deployment preview
+          echo "Production Firebase project verified."
+
+          for file in index.html admin.html staff.html \
+            schedule.json schedule.csv; do
+            gh api "repos/$REPO/contents/$file?ref=$SHA" \
+              --jq '.sha' > /dev/null
+            echo "Production file verified: $file"
+          done
+
+          echo "PRODUCTION_SHA=$SHA" >> "$GITHUB_ENV"
+
+      - name: Release validation summary
+        env:
+          RELEASE_SHA: ${{ inputs.release_sha }}
         run: |
-          echo "DRY RUN ONLY"
-          echo "Files proposed for deployment:"
-          echo "index.html"
-          echo "admin.html"
-          echo "staff.html"
-          echo "No production files were modified."
+          {
+            echo "## Production Release Validation"
+            echo ""
+            echo "- Mode: Dry Run"
+            echo "- Release: $RELEASE_SHA"
+            echo "- Production: $PRODUCTION_SHA"
+            echo "- Firebase project checks: Passed"
+            echo ""
+            echo "### Files proposed for deployment"
+            echo "- index.html"
+            echo "- admin.html"
+            echo "- staff.html"
+            echo ""
+            echo "### Protected files"
+            echo "- firebase-config.js"
+            echo "- schedule.json"
+            echo "- schedule.csv"
+            echo ""
+            echo "No production files were modified."
+            echo "Live deployment remains disabled."
+          } | tee -a "$GITHUB_STEP_SUMMARY"
