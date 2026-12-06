@@ -1,0 +1,67 @@
+name: Backup Production
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: production-deployment
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Backup production version
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Create production backup tag
+        env:
+          GH_TOKEN: ${{ secrets.PRODUCTION_DEPLOY_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          test -n "$GH_TOKEN"
+
+          REPO="pohanyeh/morning-meeting"
+
+          SHA=$(gh api "repos/$REPO/commits/main" --jq '.sha')
+
+          TIMESTAMP=$(TZ=Asia/Taipei date +'%Y%m%d-%H%M%S')
+
+          TAG="backup-${TIMESTAMP}-${SHA:0:7}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+
+          echo "Production commit: $SHA"
+          echo "Backup tag: $TAG"
+
+          gh api --method POST "repos/$REPO/git/refs" \
+            -f ref="refs/tags/$TAG" \
+            -f sha="$SHA"
+
+          echo "Verifying backup tag..."
+
+          BACKUP_SHA=$(gh api \
+            "repos/$REPO/git/ref/tags/$TAG" \
+            --jq '.object.sha')
+
+          if [ "$BACKUP_SHA" != "$SHA" ]; then
+            echo "ERROR: Backup verification failed."
+            exit 1
+          fi
+
+          echo "SUCCESS: Production backup verified."
+          echo "Backup tag: $TAG"
+          echo "Backup commit: $BACKUP_SHA"
+          echo "No production website files were modified."
+
+          {
+            echo "## Production Backup"
+            echo ""
+            echo "- Repository: $REPO"
+            echo "- Backup tag: $TAG"
+            echo "- Commit: $BACKUP_SHA"
+            echo "- Status: Verified"
+          } >> "$GITHUB_STEP_SUMMARY"
