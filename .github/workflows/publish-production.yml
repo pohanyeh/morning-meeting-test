@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release_sha:
-        description: "Verified test commit SHA (40 characters)"
+        description: "Verified test commit SHA"
         required: true
         type: string
 
@@ -28,8 +28,10 @@ jobs:
           RELEASE_SHA: ${{ inputs.release_sha }}
         run: |
           set -euo pipefail
-          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
-          echo "Release SHA: $RELEASE_SHA"
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "::error::Invalid release SHA"
+            exit 1
+          }
 
       - name: Checkout verified release
         uses: actions/checkout@v5
@@ -47,22 +49,20 @@ jobs:
           test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
           git merge-base --is-ancestor "$RELEASE_SHA" origin/main
 
-          for file in index.html admin.html staff.html; do
-            test -f "$file"
-            test ! -L "$file"
-            test -s "$file"
-            grep -Fq 'firebase-config.js' "$file"
-            echo "OK: $file"
-          done
+          python3 - <<'PY'
+          from pathlib import Path
 
-          test -s firebase-config.js
+          for name in ["index.html", "admin.html", "staff.html"]:
+              p = Path(name)
+              if not p.is_file() or p.is_symlink():
+                  raise SystemExit(f"ERROR: Invalid file: {name}")
+              text = p.read_text(encoding="utf-8")
+              if "firebase-config.js" not in text:
+                  raise SystemExit(f"ERROR: Config import missing: {name}")
+              print(f"OK: {name}")
+          PY
 
-          grep -Eq '"?projectId"?[[:space:]]*:[[:space:]]*"morning-meeting-test"' \
-            firebase-config.js
-
-          echo "Test Firebase project verified."
-
-      - name: Validate production configuration
+      - name: Download production configuration
         env:
           GH_TOKEN: ${{ secrets.PRODUCTION_DEPLOY_TOKEN }}
         run: |
@@ -71,38 +71,88 @@ jobs:
           REPO="pohanyeh/morning-meeting"
           SHA=$(gh api "repos/$REPO/commits/main" --jq '.sha')
 
+          echo "PRODUCTION_SHA=$SHA" >> "$GITHUB_ENV"
           echo "Production commit: $SHA"
-
-          CONFIG="$RUNNER_TEMP/production-config.mjs"
 
           gh api \
             "repos/$REPO/contents/firebase-config.js?ref=$SHA" \
-            --jq '.content' | base64 --decode > "$CONFIG"
-
-          test -s "$CONFIG"
-          node --check "$CONFIG"
-
-          grep -Eq '"?projectId"?[[:space:]]*:[[:space:]]*"tucheng-morning-meeting"' "$CONFIG"
-
-          grep -Fq 'tucheng-morning-meeting.firebaseapp.com' "$CONFIG"
-
-          grep -Fq '/morning-meeting/' "$CONFIG"
-
-          if grep -Fq 'morning-meeting-test' "$CONFIG"; then
-            echo "ERROR: Test configuration detected."
-            exit 1
-          fi
-
-          echo "Production Firebase project verified."
+            --jq '.content' | base64 --decode \
+            > "$RUNNER_TEMP/production-config.mjs"
 
           for file in index.html admin.html staff.html \
             schedule.json schedule.csv; do
             gh api "repos/$REPO/contents/$file?ref=$SHA" \
               --jq '.sha' > /dev/null
-            echo "Production file verified: $file"
+            echo "OK: Production $file"
           done
 
-          echo "PRODUCTION_SHA=$SHA" >> "$GITHUB_ENV"
+      - name: Validate both Firebase configurations
+        run: |
+          set -euo pipefail
+
+          cp firebase-config.js "$RUNNER_TEMP/test-config.mjs"
+
+          node --check "$RUNNER_TEMP/test-config.mjs"
+          node --check "$RUNNER_TEMP/production-config.mjs"
+
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          root = Path(os.environ["RUNNER_TEMP"])
+
+          configs = [
+              ("test-config.mjs",
+               "morning-meeting-test",
+               "/morning-meeting-test/",
+               "989366112332"),
+              ("production-config.mjs",
+               "tucheng-morning-meeting",
+               "/morning-meeting/",
+               "287862934096")
+          ]
+
+          def check(condition, message):
+              if not condition:
+                  raise SystemExit("ERROR: " + message)
+              print("OK: " + message)
+
+          for filename, project, path, sender in configs:
+              print(f"Checking {filename}")
+              text = (root / filename).read_text(encoding="utf-8")
+
+              def field(key):
+                  pattern = (
+                      r"""["']?""" + re.escape(key) +
+                      r"""["']?\s*:\s*["']([^"']+)["']"""
+                  )
+                  match = re.search(pattern, text)
+                  return match.group(1) if match else None
+
+              check(field("projectId") == project,
+                    f"{filename}: Project ID")
+              check(field("authDomain") == project + ".firebaseapp.com",
+                    f"{filename}: Auth domain")
+              check(field("messagingSenderId") == sender,
+                    f"{filename}: Sender ID")
+              check(bool(field("apiKey")),
+                    f"{filename}: API key exists")
+              check(bool(re.search(
+                    r"""expectedPath\s*=\s*["']""" +
+                    re.escape(path) + r"""["']""", text)),
+                    f"{filename}: Website path")
+              check(bool(re.search(
+                    r"""googleClientId\s*=\s*["']""" +
+                    re.escape(sender) + r"-", text)),
+                    f"{filename}: Google OAuth client")
+
+              if project == "tucheng-morning-meeting":
+                  check("morning-meeting-test" not in text,
+                        "No test project in production config")
+
+          print("SUCCESS: Both configurations verified.")
+          PY
 
       - name: Release validation summary
         env:
@@ -114,7 +164,7 @@ jobs:
             echo "- Mode: Dry Run"
             echo "- Release: $RELEASE_SHA"
             echo "- Production: $PRODUCTION_SHA"
-            echo "- Firebase project checks: Passed"
+            echo "- Firebase configuration checks: Passed"
             echo ""
             echo "### Files proposed for deployment"
             echo "- index.html"
@@ -126,6 +176,6 @@ jobs:
             echo "- schedule.json"
             echo "- schedule.csv"
             echo ""
+            echo "SUCCESS: Release validation passed."
             echo "No production files were modified."
-            echo "Live deployment remains disabled."
           } | tee -a "$GITHUB_STEP_SUMMARY"
