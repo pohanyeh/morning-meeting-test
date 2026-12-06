@@ -1,0 +1,172 @@
+name: Rollback Production
+on:
+  workflow_dispatch:
+    inputs:
+      backup_tag:
+        description: "Production backup tag"
+        required: true
+        type: string
+      mode:
+        description: "Dry run or apply"
+        type: choice
+        options:
+          - dry-run
+          - apply
+        default: dry-run
+      expected_production_sha:
+        description: "Production SHA from dry run (required for apply)"
+        required: false
+        type: string
+      confirmation:
+        description: "Type APPLY only after reviewing dry run"
+        required: false
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: production-deployment
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Validate and rollback
+        env:
+          PROD_TOKEN: ${{ secrets.PRODUCTION_DEPLOY_TOKEN }}
+          TEST_TOKEN: ${{ github.token }}
+          TARGET: ${{ inputs.backup_tag }}
+          MODE: ${{ inputs.mode }}
+          EXPECTED: ${{ inputs.expected_production_sha }}
+          CONFIRM: ${{ inputs.confirmation }}
+          OP: rollback
+        run: |
+          set -euo pipefail
+          python3 - <<'PYCODE'
+          import os, json, re, base64, subprocess, hashlib
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+
+          PROD = "pohanyeh/morning-meeting"
+          TEST = "pohanyeh/morning-meeting-test"
+          FILES = ("index.html", "admin.html", "staff.html")
+          PROTECTED = ("firebase-config.js", "schedule.json", "schedule.csv")
+          MODE = os.environ["MODE"]
+          TARGET = os.environ["TARGET"].strip()
+          EXPECTED = os.environ["EXPECTED"].strip()
+          OP = os.environ["OP"]
+
+          def require(ok, message):
+              if not ok:
+                  raise SystemExit("ERROR: " + message)
+
+          def api(repo, path, method="GET", data=None):
+              env = dict(os.environ, GH_TOKEN=os.environ["PROD_TOKEN" if repo == PROD else "TEST_TOKEN"])
+              cmd = ["gh", "api", "--method", method, "repos/" + repo + "/" + path]
+              if data is not None:
+                  cmd += ["--input", "-"]
+              result = subprocess.run(cmd, input=json.dumps(data) if data is not None else None,
+                                      text=True, stdout=subprocess.PIPE, env=env, check=True)
+              return json.loads(result.stdout)
+
+          def head(repo):
+              return api(repo, "git/ref/heads/main")["object"]["sha"]
+
+          def tree(repo, sha):
+              commit = api(repo, "git/commits/" + sha)
+              tid = commit["tree"]["sha"]
+              result = api(repo, "git/trees/" + tid)
+              require(not result.get("truncated"), "Tree truncated")
+              return tid, {x["path"]: x for x in result["tree"]}
+
+          def blob(repo, entries, name):
+              item = entries.get(name, {})
+              require(item.get("type") == "blob" and item.get("mode") == "100644", "Invalid file: " + name)
+              result = api(repo, "git/blobs/" + item["sha"])
+              require(result.get("encoding") == "base64", "Unexpected blob encoding")
+              data = base64.b64decode(result["content"])
+              require(bool(data), "Empty file: " + name)
+              return data
+
+          def ancestor(repo, old, new):
+              return api(repo, "compare/" + old + "..." + new)["status"] in ("ahead", "identical")
+
+          def config(repo, entries, expected_hash):
+              data = blob(repo, entries, "firebase-config.js")
+              require(hashlib.sha256(data).hexdigest() == expected_hash, "Config differs from reviewed file: " + repo)
+              subprocess.run(["node", "--input-type=module", "--check"], input=data, check=True)
+              print("OK: reviewed config " + repo)
+
+          require(os.environ["GITHUB_REF"] == "refs/heads/main", "Run from main only")
+          require(MODE in ("dry-run", "apply"), "Invalid mode")
+          base = head(PROD)
+          base_tree, current = tree(PROD, base)
+          config(PROD, current, "3c8de39e2a695c1372024841390e30041ebef72123fc74c7cab56bed66833209")
+          for name in PROTECTED:
+              blob(PROD, current, name)
+          if OP == "publish":
+              require(re.fullmatch(r"[0-9a-f]{40}", TARGET), "Use full release SHA")
+              require(ancestor(TEST, TARGET, head(TEST)), "Release not in test main history")
+              source_repo, source_sha = TEST, TARGET
+          else:
+              require(re.fullmatch(r"backup-[0-9]{8}-[0-9]{6}-[0-9a-f]{7}-[0-9]+-[0-9]+", TARGET), "Invalid backup tag")
+              obj = api(PROD, "git/ref/tags/" + TARGET)["object"]
+              require(obj["type"] == "commit", "Expected lightweight backup tag")
+              source_repo, source_sha = PROD, obj["sha"]
+              require(ancestor(PROD, source_sha, base), "Backup is not an ancestor of production")
+          _, source = tree(source_repo, source_sha)
+          if OP == "publish":
+              config(TEST, source, "3bc7bcabfcdf502e921c2772e934f9951377ec342ea52c43bce8ed7227904eaa")
+          changes = {}
+          for name in FILES:
+              data = blob(source_repo, source, name)
+              blob(PROD, current, name)
+              text = data.decode("utf-8")
+              if OP == "publish":
+                  require("firebase-config.js" in text and "morning-meeting-test" not in text, "Unexpected environment reference: " + name)
+              if source[name]["sha"] != current[name]["sha"]:
+                  changes[name] = data
+              print(name + (": change" if name in changes else ": unchanged"))
+
+          def summary(lines):
+              msg = "\n".join(lines) + "\n"
+              print(msg)
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+                  f.write(msg)
+
+          lines = ["## " + OP.title(), "Mode: " + MODE, "Source SHA: " + source_sha,
+                   "Production SHA: " + base, "Changed files: " + (", ".join(changes) or "none"),
+                   "Protected: " + ", ".join(PROTECTED)]
+          if MODE == "dry-run":
+              summary(lines + ["SUCCESS: Dry run passed. No production writes."])
+              raise SystemExit(0)
+          require(EXPECTED == base, "Production changed or expected SHA missing; repeat dry run")
+          require(os.environ["CONFIRM"] == "APPLY", "Type APPLY to confirm")
+          if not changes:
+              summary(lines + ["No changes; no writes."])
+              raise SystemExit(0)
+          require(head(PROD) == base, "Production changed")
+          stamp = datetime.now(ZoneInfo("Asia/Taipei")).strftime("%Y%m%d-%H%M%S")
+          tag = f"backup-{stamp}-{base[:7]}-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}"
+          api(PROD, "git/refs", "POST", {"ref": "refs/tags/" + tag, "sha": base})
+          require(api(PROD, "git/ref/tags/" + tag)["object"]["sha"] == base, "Backup verification failed")
+          summary(lines + ["Verified backup: " + tag])
+          items = []
+          for name, data in changes.items():
+              result = api(PROD, "git/blobs", "POST", {"content": base64.b64encode(data).decode(), "encoding": "base64"})
+              require(result["sha"] == source[name]["sha"], "Blob SHA mismatch")
+              items.append({"path": name, "mode": "100644", "type": "blob", "sha": result["sha"]})
+          new_tree = api(PROD, "git/trees", "POST", {"base_tree": base_tree, "tree": items})["sha"]
+          new_commit = api(PROD, "git/commits", "POST", {"message": OP + " " + source_sha, "tree": new_tree, "parents": [base]})["sha"]
+          _, proposed = tree(PROD, new_commit)
+          require(set(proposed) == set(current), "Unexpected file addition or deletion")
+          for name in current:
+              expected = source[name] if name in changes else current[name]
+              require(all(proposed[name][k] == expected[k] for k in ("sha", "mode", "type")), "Unexpected tree change: " + name)
+          require(head(PROD) == base, "Production changed before update")
+          api(PROD, "git/refs/heads/main", "PATCH", {"sha": new_commit, "force": False})
+          require(head(PROD) == new_commit, "Branch changed after update; inspect production before retry")
+          summary(["SUCCESS: Production Git commit updated.", "New commit: " + new_commit, "Backup: " + tag,
+                   "Protected files unchanged. Check GitHub Pages deployment separately."])
+          PYCODE
