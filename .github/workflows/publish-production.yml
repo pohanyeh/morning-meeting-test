@@ -57,7 +57,7 @@ jobs:
 
           test -s firebase-config.js
 
-          grep -Eq 'projectId:[[:space:]]*"morning-meeting-test"' \
+          grep -Eq '"?projectId"?[[:space:]]*:[[:space:]]*"morning-meeting-test"' \
             firebase-config.js
 
           echo "Test Firebase project verified."
@@ -82,7 +82,7 @@ jobs:
           test -s "$CONFIG"
           node --check "$CONFIG"
 
-          grep -Eq 'projectId:[[:space:]]*"tucheng-morning-meeting"' "$CONFIG"
+          grep -Eq '"?projectId"?[[:space:]]*:[[:space:]]*"tucheng-morning-meeting"' "$CONFIG"
 
           grep -Fq 'tucheng-morning-meeting.firebaseapp.com' "$CONFIG"
 
