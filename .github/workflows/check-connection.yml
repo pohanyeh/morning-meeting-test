@@ -1,0 +1,34 @@
+name: Check Production Connection
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check-connection:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check production repository access
+        env:
+          GH_TOKEN: ${{ secrets.PRODUCTION_DEPLOY_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$GH_TOKEN" ]; then
+            echo "ERROR: Deployment token is missing."
+            exit 1
+          fi
+
+          echo "Checking production repository..."
+
+          gh api repos/pohanyeh/morning-meeting \
+            --jq '{repository: .full_name, default_branch: .default_branch, permissions: .permissions}'
+
+          gh api repos/pohanyeh/morning-meeting/contents/ \
+            --jq '.[].name'
+
+          echo "SUCCESS: Production repository is accessible."
+          echo "No production files were modified."
