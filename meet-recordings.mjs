@@ -1,5 +1,4 @@
-// Read-only Meet / Drive discovery, authenticated by a short-lived browser OAuth token.
-// No token persistence, file download, modification, sharing, or deletion.
+// Read-only Meet / Drive discovery. OAuth token is never persisted.
 import {validId,meetCode,monthRange,SHARED_EMAIL,matchRecording} from './recordings-model.mjs';
 export const MEET_SCOPE='https://www.googleapis.com/auth/meetings.space.readonly';
 export const DRIVE_SCOPE='https://www.googleapis.com/auth/drive.meet.readonly';
@@ -9,16 +8,34 @@ async function allPages(base,field,token,fetcher,params={},pageSize=100){const i
 export async function discover({token,meetUrl,month,meetings,driveMetadata=false,fetcher=fetch}){
  if(typeof token!=='string'||!token)throw Error('尚未取得 Google 授權');
  const who=await json('https://openidconnect.googleapis.com/v1/userinfo',token,fetcher);if(who.email?.toLowerCase()!==SHARED_EMAIL||who.email_verified!==true)throw Error('請使用專用公用帳號授權 Google Meet，不能使用其他 Google 帳號');
- const code=meetCode(meetUrl),range=monthRange(month);
- const conferences=await allPages(API+'conferenceRecords','conferenceRecords',token,fetcher,{filter:`space.meeting_code = "${code}" AND start_time >= "${range.start}" AND start_time <= "${range.end}"`});
- const candidates=[],seen=new Set(),warnings=[];let processing=0;
- for(const c of conferences){if(!/^conferenceRecords\/[A-Za-z0-9_-]{1,200}$/.test(c.name||''))throw Error('Meet 會議資源格式異常');
+ const code=meetCode(meetUrl),range=monthRange(month),lower=Date.parse(range.start),upper=Date.parse(range.end);
+ // Resolve the private, admin-configured Meet URL after verified OAuth. Never embed the joining code in public JS.
+ const resolved=await json(API+'spaces/'+encodeURIComponent(code),token,fetcher);
+ const space=resolved.name;if(!/^spaces\/[A-Za-z0-9_-]{1,128}$/.test(space||'')||(resolved.meetingCode&&resolved.meetingCode.toLowerCase()!==code))throw Error('Google Meet Space ID 無法確認，停止偵測；請檢查管理員設定的固定 Meet 網址');
+ const conferences=await allPages(API+'conferenceRecords','conferenceRecords',token,fetcher,{filter:`space.name = "${space}"`});
+ const candidates=[],seen=new Set(),seenConferences=new Set(),warnings=[];let processing=0;
+ const diagnostics={conferencesReturned:conferences.length,conferencesScanned:0,otherSpace:0,outsideMonth:0,invalidConference:0,duplicateConference:0,noRecordings:0,recordingsReturned:0,generated:0,recordingOutsideMonth:0,invalidRecording:0,duplicateFile:0,excludedDrive:0,driveMetadataRead:0,driveMetadataFailed:0};
+ for(const c of conferences){
+  if(c.space!==space){diagnostics.otherSpace++;continue;}
+  const cs=Date.parse(c.startTime),ce=c.endTime?Date.parse(c.endTime):Infinity;
+  if(!/^conferenceRecords\/[A-Za-z0-9_-]{1,200}$/.test(c.name||'')||!Number.isFinite(cs)||Number.isNaN(ce)||ce<cs){diagnostics.invalidConference++;continue;}
+  if(seenConferences.has(c.name)){diagnostics.duplicateConference++;continue;}seenConferences.add(c.name);
+  if(cs>upper||ce<lower){diagnostics.outsideMonth++;continue;}
+  diagnostics.conferencesScanned++;
   const recs=await allPages(API+c.name+'/recordings','recordings',token,fetcher);
-  for(const r of recs){if(r.state!=='FILE_GENERATED'){processing++;continue;}const fileId=r.driveDestination?.file;if(!validId(fileId)){warnings.push('一筆已生成錄影未提供有效 File ID');continue;}if(seen.has(fileId))continue;seen.add(fileId);
+  diagnostics.recordingsReturned+=recs.length;if(!recs.length)diagnostics.noRecordings++;
+  for(const r of recs){
+   const startTime=String(r.startTime||''),endTime=String(r.endTime||''),rs=Date.parse(startTime),re=Date.parse(endTime);
+   if(Number.isFinite(rs)&&(rs<lower||rs>upper)){diagnostics.recordingOutsideMonth++;continue;}
+   if(r.state!=='FILE_GENERATED'){processing++;continue;}
+   diagnostics.generated++;
+   const fileId=r.driveDestination?.file;if(!validId(fileId)||!Number.isFinite(rs)||!Number.isFinite(re)||re<=rs){diagnostics.invalidRecording++;warnings.push('一筆已生成錄影缺少有效 File ID 或完整起訖時間，未匯入');continue;}
+   if(seen.has(fileId)){diagnostics.duplicateFile++;continue;}seen.add(fileId);
    let originalName='',sizeBytes=-1,sharing='未檢查 Drive 權限';
-   if(driveMetadata){try{const url=new URL('https://www.googleapis.com/drive/v3/files/'+fileId);url.searchParams.set('fields','id,name,size,mimeType,trashed,permissions(type,role,deleted)');const f=await json(url.toString(),token,fetcher);if(f.trashed||!String(f.mimeType||'').startsWith('video/')){warnings.push(`${fileId}：檔案已在垃圾桶或不是影片，不匯入`);continue;}originalName=String(f.name||'').slice(0,240);const size=Number(f.size);if(Number.isSafeInteger(size)&&size>=0)sizeBytes=size;sharing=Array.isArray(f.permissions)&&f.permissions.length?(f.permissions.some(p=>!p.deleted&&p.type!=='user')?'含非個別使用者權限；請先在 Drive 修正':'目前回傳個別使用者權限；仍須人工核對白名單'):'未取得完整 Drive 權限資訊';}catch(e){sharing='無法取得 Drive metadata；請人工核對';warnings.push(`${fileId}：${e.message}`);}}
-   const startTime=String(r.startTime||''),endTime=String(r.endTime||'');const match=matchRecording({startTime,endTime},meetings);candidates.push({fileId,originalName,sizeBytes,startTime,endTime,meeting:match.meeting,reason:match.reason,sharing});
+   if(driveMetadata){try{const url=new URL('https://www.googleapis.com/drive/v3/files/'+fileId);url.searchParams.set('fields','id,name,size,mimeType,trashed,permissions(type,role,deleted)');const f=await json(url.toString(),token,fetcher);diagnostics.driveMetadataRead++;if(f.trashed||!String(f.mimeType||'').startsWith('video/')){diagnostics.excludedDrive++;warnings.push('一筆 Drive 檔案已在垃圾桶或不是影片，不匯入');continue;}originalName=String(f.name||'').slice(0,240);const size=Number(f.size);if(Number.isSafeInteger(size)&&size>=0)sizeBytes=size;sharing=Array.isArray(f.permissions)&&f.permissions.length?(f.permissions.some(p=>!p.deleted&&p.type!=='user')?'含非個別使用者權限；請先在 Drive 修正':'目前回傳個別使用者權限；仍須人工核對白名單'):'未取得完整 Drive 權限資訊';}catch(e){diagnostics.driveMetadataFailed++;sharing='無法取得 Drive metadata；請人工核對';warnings.push('一筆 Drive metadata 讀取失敗；請人工核對權限');}}
+   const match=matchRecording({startTime,endTime},meetings);candidates.push({fileId,originalName,sizeBytes,startTime,endTime,meeting:match.meeting,reason:match.reason,sharing});
   }
  }
- return {candidates,processing,warnings};
+ return {candidates,processing,warnings,diagnostics,space};
 }
+export function discoverySummary(result){const d=result.diagnostics;return `會議空間：${result.space}\n查詢會議 ${d.conferencesReturned} 場，本月掃描 ${d.conferencesScanned} 場（跨月排除 ${d.outsideMonth}、其他空間 ${d.otherSpace}、異常 ${d.invalidConference}、重複 ${d.duplicateConference}）；無錄影 ${d.noRecordings} 場。\nAPI 回傳錄影 ${d.recordingsReturned} 段，已生成 ${d.generated} 段，處理中 ${result.processing} 段；排除跨月 ${d.recordingOutsideMonth}、格式異常 ${d.invalidRecording}、重複檔案 ${d.duplicateFile}、Drive 非影片／垃圾桶 ${d.excludedDrive}。\n可配對候選 ${result.candidates.length} 段（明確配對 ${result.candidates.filter(r=>r.meeting).length}）；Drive metadata 成功 ${d.driveMetadataRead}、失敗 ${d.driveMetadataFailed}。`;}

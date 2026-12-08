@@ -1,6 +1,6 @@
 import {initialAttendance,encodeAttendance,attendanceText,rosterFromSchedule,attendanceStats,MAX_PEOPLE,MODES} from './attendance.mjs?v=51111';
 import {exportFile} from './export-client.mjs?v=51111';
-import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51120';
+import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51121';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import {getAuth,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {getFirestore,doc,collection,getDocFromServer,getDocsFromServer,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
