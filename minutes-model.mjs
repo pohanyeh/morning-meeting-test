@@ -4,7 +4,7 @@ export const DEFAULT_MONTHS=['2026-12'];
 export const DEFAULT_CHIEF_TYPES=['Video','專題演講','影像討論','綜合大會','Case & Clinical pearls'];
 export const FIELDS = {topic:300,chair:100,location:100,attendees:1000,summary:20000,q1:3000,a1:6000,q2:3000,a2:6000,comment:6000};
 export function canEdit(user,meeting,chiefTypes){return Boolean(user?.enabled&&meeting&&meeting.active===true&&TYPES.includes(meeting.type)&&(user.admin||(user.role==='shared'?!user.doctorId:user.doctorId===meeting.doctorId)||(user.role==='chief'&&chiefTypes.includes(meeting.type))));}
-export function canApprove(user,meeting,chiefTypes){return canEdit(user,meeting,chiefTypes)&&(user.admin||user.role!=='shared');}
+export function canApprove(user,meeting,chiefTypes){return canEdit(user,meeting,chiefTypes);}
 export function canStart(user,meeting,openMonths,chiefTypes,existing){return canEdit(user,meeting,chiefTypes)&&(existing||user.admin||openMonths.includes(meeting.date.slice(0,7)));}
 export function blank(meeting,expected=[]){return {topic:meeting.topic||'',chair:'周宏達主任',location:'13B 討論室',attendees:expected.join('、'),summary:'',q1:'',a1:'',q2:'',a2:'',comment:''};}
 export function normalize(input){const o={};for(const [k,n] of Object.entries(FIELDS)){const v=input[k];if(typeof v!=='string'||v.length>n)throw Error('欄位格式或長度不符：'+k);o[k]=v.trim();}return o;}

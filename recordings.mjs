@@ -2,10 +2,10 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-
 import {getAuth,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {getFirestore,doc,collection,query,where,getDocFromServer,getDocsFromServer,setDoc,deleteDoc,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import {firebaseConfig,googleClientId} from './firebase-config.js';
-import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51140';
+import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51141';
 import {DEFAULT_CHIEF_TYPES} from './minutes-model.mjs';
 import {DEFAULT_POLICY,SHARED_EMAIL,manager,scanAllowed,formal,mayPair,mayChange,driveId,driveLinks,meetCode,localDateTime,policyFrom,due,expiresOn,suggestedName,recordData,updateData,validId} from './recordings-model.mjs';
-import {discover,discoverySummary,MEET_SCOPE,DRIVE_SCOPE} from './meet-recordings.mjs?v=51140';
+import {discover,discoverySummary,MEET_SCOPE,DRIVE_SCOPE} from './meet-recordings.mjs?v=51141';
 const $=id=>document.getElementById(id),db=getFirestore(initializeApp(firebaseConfig)),auth=getAuth();
 const ref=(name,id)=>doc(db,name,id),text=(id,s)=>$(id).textContent=s;
 const el=(tag,s,parent,cls)=>{const n=document.createElement(tag);n.textContent=s;if(cls)n.className=cls;parent.append(n);return n;};
@@ -50,7 +50,7 @@ function renderFile(r,root){
  if(!r.published)el('small','尚未提供全科查閱；請先確認配對及 Drive 限制分享。',info,'warning');
  const acts=el('div','',row,'actions');button(acts,'播放',()=>play(r));const l=driveLinks(r.fileId);link(acts,'下載',l.download);
  if(!r.published&&canChange(r))button(acts,'配對／確認',()=>openEditor(r));
- if(r.published&&r.source==='meet'&&r.meetingId&&scanAllowed(user,auth.currentUser?.email))link(acts,'AI 生成紀錄','./minutes.html?aiMeeting='+encodeURIComponent(r.meetingId));
+ if(r.published&&r.sharingConfirmed&&['meet','manual'].includes(r.source)&&r.meetingId&&scanAllowed(user,auth.currentUser?.email))link(acts,r.source==='manual'?'AI 生成紀錄（需 TEST 來源驗證）':'AI 生成紀錄','./minutes.html?aiMeeting='+encodeURIComponent(r.meetingId));
  const more=el('details','',acts);el('summary','⋯',more);const menu=el('div','',more,'actions');link(menu,'Drive 播放',l.view);if(canChange(r)&&r.published)button(menu,'修正／補登',()=>openEditor(r));if(user.admin)button(menu,'移除索引',()=>removeRecord(r));
 }
 function render(){if(!ready||!user)return;const root=$('records');root.replaceChildren();const month=$('month').value,filter=$('filter').value,q=$('search').value.trim().toLowerCase(),mrows=meetings.filter(m=>formal(m)&&String(m.date).startsWith(month));const paired=records.filter(r=>r.published&&mrows.some(m=>m.id===r.meetingId)),count=new Set(paired.map(r=>r.meetingId)).size;const pending=records.filter(r=>!r.published),expired=records.filter(r=>due(r,policy,today()));text('counts',`${month||'尚無排程'} · ${count}/${mrows.length} 場已有錄影 · ${paired.length} 段 · 可見待確認 ${pending.length} 段 · 待清理 ${expired.length} 段`);
