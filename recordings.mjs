@@ -2,10 +2,10 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-
 import {getAuth,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {getFirestore,doc,collection,query,where,getDocFromServer,getDocsFromServer,setDoc,deleteDoc,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import {firebaseConfig,googleClientId} from './firebase-config.js';
-import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51144';
+import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51150';
 import {DEFAULT_CHIEF_TYPES} from './minutes-model.mjs';
 import {DEFAULT_POLICY,SHARED_EMAIL,manager,scanAllowed,formal,mayPair,mayChange,driveId,driveLinks,meetCode,localDateTime,policyFrom,due,expiresOn,suggestedName,recordData,updateData,validId} from './recordings-model.mjs';
-import {discover,discoverySummary,MEET_SCOPE,DRIVE_SCOPE} from './meet-recordings.mjs?v=51144';
+import {discover,discoverySummary,MEET_SCOPE,DRIVE_SCOPE} from './meet-recordings.mjs?v=51150';
 const $=id=>document.getElementById(id),db=getFirestore(initializeApp(firebaseConfig)),auth=getAuth();
 const ref=(name,id)=>doc(db,name,id),text=(id,s)=>$(id).textContent=s;
 const el=(tag,s,parent,cls)=>{const n=document.createElement(tag);n.textContent=s;if(cls)n.className=cls;parent.append(n);return n;};
@@ -50,17 +50,17 @@ function renderFile(r,root){
  if(!r.published)el('small','尚未提供全科查閱；請先確認配對及 Drive 限制分享。',info,'warning');
  const acts=el('div','',row,'actions');button(acts,'播放',()=>play(r));const l=driveLinks(r.fileId);link(acts,'下載',l.download);
  if(!r.published&&canChange(r))button(acts,'配對／確認',()=>openEditor(r));
- if(r.published&&r.sharingConfirmed&&['meet','manual'].includes(r.source)&&r.meetingId&&scanAllowed(user,auth.currentUser?.email))link(acts,'AI 生成紀錄','./minutes.html?aiMeeting='+encodeURIComponent(r.meetingId)+'&aiFile='+encodeURIComponent(r.fileId));
- if(r.source==='manual'&&r.published&&r.sharingConfirmed&&(user.admin||scanAllowed(user,auth.currentUser?.email))){const status=el('small','讀取 AI 核准狀態…',info);showApproval(r,status);if(user.admin){button(acts,'核准 AI（24 小時）',()=>manualApproval(r,'approve',status));button(acts,'撤銷核准',()=>manualApproval(r,'revoke',status));}}
+ if(r.published&&r.sharingConfirmed&&['meet','manual'].includes(r.source)&&r.meetingId&&canPair(selectedMeeting(r.meetingId)))link(acts,'AI 生成紀錄','./minutes.html?aiMeeting='+encodeURIComponent(r.meetingId)+'&aiFile='+encodeURIComponent(r.fileId));
+ if(r.source==='manual'&&r.published&&r.sharingConfirmed&&canPair(selectedMeeting(r.meetingId))){const status=el('small','讀取 AI 核准狀態…',info);showApproval(r,status);if(canPair(selectedMeeting(r.meetingId))){button(acts,'核准 AI（24 小時）',()=>manualApproval(r,'approve',status));button(acts,'撤銷核准',()=>manualApproval(r,'revoke',status));}}
  const more=el('details','',acts);el('summary','⋯',more);const menu=el('div','',more,'actions');link(menu,'Drive 播放',l.view);if(canChange(r)&&r.published)button(menu,'修正／補登',()=>openEditor(r));if(user.admin)button(menu,'移除索引',()=>removeRecord(r));
 }
 async function manualApproval(r,action,status){
- if(!user?.admin||busy||!r.published||!r.sharingConfirmed||r.source!=='manual')return;
+ if(!canPair(selectedMeeting(r.meetingId))||busy||!r.published||!r.sharingConfirmed||r.source!=='manual')return;
  const e=epoch,uid=auth.currentUser.uid;
  if(action==='approve'&&!confirm('僅核准此 TEST 錄影 24 小時。請確認整段音訊不含病患或其他敏感識別資料，且院方允許送至 Gemini API。確定核准？'))return;
  if(action==='revoke'&&!confirm('撤銷此錄影的 AI 核准？'))return;
  setBusy(true);
- try{if(action==='approve')await setDoc(ref('manualAIApprovals',r.fileId),{meetingId:r.meetingId,revision:r.revision,approvedAt:serverTimestamp(),approvedBy:uid});else await deleteDoc(ref('manualAIApprovals',r.fileId));if(current(e,uid)){notice(action==='approve'?'已核准此錄影 24 小時；請使用公用帳號生成紀錄。':'已撤銷核准。');await showApproval(r,status);}}
+ try{if(action==='approve')await setDoc(ref('manualAIApprovals',r.fileId),{meetingId:r.meetingId,revision:r.revision,approvedAt:serverTimestamp(),approvedBy:uid});else await deleteDoc(ref('manualAIApprovals',r.fileId));if(current(e,uid)){notice(action==='approve'?'已核准此錄影 24 小時；可使用本人 Google 授權生成紀錄。':'已撤銷核准。');await showApproval(r,status);}}
  catch(err){if(current(e,uid))notice('核准操作失敗：'+err.message,true);}finally{if(current(e,uid))setBusy(false);}
 }
 async function showApproval(r,status){
