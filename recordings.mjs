@@ -2,10 +2,10 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-
 import {getAuth,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {getFirestore,doc,collection,query,where,getDocFromServer,getDocsFromServer,setDoc,deleteDoc,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import {firebaseConfig,googleClientId} from './firebase-config.js';
-import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51143';
+import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51144';
 import {DEFAULT_CHIEF_TYPES} from './minutes-model.mjs';
 import {DEFAULT_POLICY,SHARED_EMAIL,manager,scanAllowed,formal,mayPair,mayChange,driveId,driveLinks,meetCode,localDateTime,policyFrom,due,expiresOn,suggestedName,recordData,updateData,validId} from './recordings-model.mjs';
-import {discover,discoverySummary,MEET_SCOPE,DRIVE_SCOPE} from './meet-recordings.mjs?v=51143';
+import {discover,discoverySummary,MEET_SCOPE,DRIVE_SCOPE} from './meet-recordings.mjs?v=51144';
 const $=id=>document.getElementById(id),db=getFirestore(initializeApp(firebaseConfig)),auth=getAuth();
 const ref=(name,id)=>doc(db,name,id),text=(id,s)=>$(id).textContent=s;
 const el=(tag,s,parent,cls)=>{const n=document.createElement(tag);n.textContent=s;if(cls)n.className=cls;parent.append(n);return n;};
@@ -21,7 +21,7 @@ function notice(s,error=false){text('status',s);$('status').classList.toggle('wa
 function setBusy(v){busy=v;for(const id of ['add','scan','savePolicy','saveRecording','closeEdit','month','filter','search','scanDrive','scanPreview','importScanned'])$(id).disabled=v;for(const b of document.querySelectorAll('#records button,#pendingRows button'))b.disabled=v;}
 function clearPlayer(){playingId='';$('playerPanel').hidden=true;$('playerFrame').removeAttribute('src');$('openDrive').removeAttribute('href');$('downloadDrive').removeAttribute('href');text('playerTitle','');}
 function clearEditor(){editId='';editRevision=0;editInitialMeeting='';$('editPanel').hidden=true;$('recordForm').reset();$('file').readOnly=false;$('original').readOnly=false;}
-function reset(){discoveryCache=null;$('discoveryPanel').hidden=$('pendingPanel').hidden=true;$('discoveryRows').replaceChildren();$('pendingRows').replaceChildren();text('diagnostics','');$('advanced').open=false;$('scanDrive').checked=true;ready=false;setBusy(false);user=null;meetings=[];records=[];types=DEFAULT_CHIEF_TYPES;policy={...DEFAULT_POLICY};meetUrl='';clearEditor();clearPlayer();setNavUser();$('identity').textContent='';$('logout').hidden=true;$('loginHome').hidden=false;for(const id of ['controlsPanel','listPanel','managementButtons','add','scan','scanOptions','manageSettings','driveFolder'])$(id).hidden=true;$('records').replaceChildren();$('month').replaceChildren();$('search').value='';$('filter').value='all';$('scanPreview').checked=true;}
+function reset(){document.getElementById('returnToMinutes')?.remove();discoveryCache=null;$('discoveryPanel').hidden=$('pendingPanel').hidden=true;$('discoveryRows').replaceChildren();$('pendingRows').replaceChildren();text('diagnostics','');$('advanced').open=false;$('scanDrive').checked=true;ready=false;setBusy(false);user=null;meetings=[];records=[];types=DEFAULT_CHIEF_TYPES;policy={...DEFAULT_POLICY};meetUrl='';clearEditor();clearPlayer();setNavUser();$('identity').textContent='';$('logout').hidden=true;$('loginHome').hidden=false;for(const id of ['controlsPanel','listPanel','managementButtons','add','scan','scanOptions','manageSettings','driveFolder'])$(id).hidden=true;$('records').replaceChildren();$('month').replaceChildren();$('search').value='';$('filter').value='all';$('scanPreview').checked=true;}
 function displaySize(bytes){return bytes<0?'大小未記錄':bytes>=1024**3?`${(bytes/1024**3).toFixed(2)} GB`:`${(bytes/1024**2).toFixed(1)} MB`;}
 const selectedMeeting=id=>meetings.find(m=>m.id===id);
 const canPair=m=>mayPair(user,m,types);
@@ -36,8 +36,8 @@ async function load(e,uid){
  const rows=new Map();for(const r of rs)for(const d of r.docs){if(validId(d.id))rows.set(d.id,{...d.data(),fileId:d.id});}records=[...rows.values()].sort((a,b)=>String(a.startTime||'9999').localeCompare(String(b.startTime||'9999'))||a.fileId.localeCompare(b.fileId));
  const prior=$('month').value,months=[...new Set([...meetings.filter(formal).map(m=>m.date.slice(0,7)),...records.filter(r=>r.date).map(r=>r.date.slice(0,7))])].sort();$('month').replaceChildren();for(const m of months)$('month').add(new Option(m,m));
  const requested=selectedMeeting(requestedMeeting)?.date?.slice(0,7)||'';for(const m of [requested,prior,getSharedMonth(),today().slice(0,7)])if(months.includes(m)){$('month').value=m;break;}
- if(requestedMeeting){const m=selectedMeeting(requestedMeeting);if(m)text('search',m.date);$('search').value=m?.date||'';requestedMeeting='';}
- setupControls();$('controlsPanel').hidden=$('listPanel').hidden=false;ready=true;render();if(playingId&&!records.some(r=>r.fileId===playingId))clearPlayer();
+ const focus=selectedMeeting(requestedMeeting);if(requestedMeeting){const m=focus;if(m){$('search').value=m.date;document.getElementById('returnToMinutes')?.remove();const a=document.createElement('a');a.id='returnToMinutes';a.href='./minutes.html?aiMeeting='+encodeURIComponent(m.id);a.textContent='返回此場晨會紀錄';a.style.cssText='display:inline-block;padding:10px;margin:8px 0';$('records').before(a);}requestedMeeting='';}
+ setupControls();$('controlsPanel').hidden=$('listPanel').hidden=false;ready=true;render();if(focus){const card=[...$('records').querySelectorAll('[data-meeting-id]')].find(x=>x.dataset.meetingId===focus.id);if(card){card.style.outline='2px solid #93c5fd';card.scrollIntoView({block:'center',behavior:'auto'});}}if(playingId&&!records.some(r=>r.fileId===playingId))clearPlayer();
 }
 function matching(r,m,q){return !q||[r?.originalName,r?.fileId,r?.date,r?.type,r?.doctorName,m?.date,m?.type,m?.doctorName,m?.topic].some(v=>String(v||'').toLowerCase().includes(q));}
 function renderFile(r,root){
