@@ -2,10 +2,10 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-
 import {getAuth,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {getFirestore,doc,collection,query,where,getDocFromServer,getDocsFromServer,setDoc,deleteDoc,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import {firebaseConfig,googleClientId} from './firebase-config.js';
-import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51142';
+import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51143';
 import {DEFAULT_CHIEF_TYPES} from './minutes-model.mjs';
 import {DEFAULT_POLICY,SHARED_EMAIL,manager,scanAllowed,formal,mayPair,mayChange,driveId,driveLinks,meetCode,localDateTime,policyFrom,due,expiresOn,suggestedName,recordData,updateData,validId} from './recordings-model.mjs';
-import {discover,discoverySummary,MEET_SCOPE,DRIVE_SCOPE} from './meet-recordings.mjs?v=51142';
+import {discover,discoverySummary,MEET_SCOPE,DRIVE_SCOPE} from './meet-recordings.mjs?v=51143';
 const $=id=>document.getElementById(id),db=getFirestore(initializeApp(firebaseConfig)),auth=getAuth();
 const ref=(name,id)=>doc(db,name,id),text=(id,s)=>$(id).textContent=s;
 const el=(tag,s,parent,cls)=>{const n=document.createElement(tag);n.textContent=s;if(cls)n.className=cls;parent.append(n);return n;};
@@ -50,8 +50,23 @@ function renderFile(r,root){
  if(!r.published)el('small','尚未提供全科查閱；請先確認配對及 Drive 限制分享。',info,'warning');
  const acts=el('div','',row,'actions');button(acts,'播放',()=>play(r));const l=driveLinks(r.fileId);link(acts,'下載',l.download);
  if(!r.published&&canChange(r))button(acts,'配對／確認',()=>openEditor(r));
- if(r.published&&r.sharingConfirmed&&['meet','manual'].includes(r.source)&&r.meetingId&&scanAllowed(user,auth.currentUser?.email))link(acts,r.source==='manual'?'AI 生成紀錄（需來源核准）':'AI 生成紀錄','./minutes.html?aiMeeting='+encodeURIComponent(r.meetingId));
+ if(r.published&&r.sharingConfirmed&&['meet','manual'].includes(r.source)&&r.meetingId&&scanAllowed(user,auth.currentUser?.email))link(acts,'AI 生成紀錄','./minutes.html?aiMeeting='+encodeURIComponent(r.meetingId)+'&aiFile='+encodeURIComponent(r.fileId));
+ if(r.source==='manual'&&r.published&&r.sharingConfirmed&&(user.admin||scanAllowed(user,auth.currentUser?.email))){const status=el('small','讀取 AI 核准狀態…',info);showApproval(r,status);if(user.admin){button(acts,'核准 AI（24 小時）',()=>manualApproval(r,'approve',status));button(acts,'撤銷核准',()=>manualApproval(r,'revoke',status));}}
  const more=el('details','',acts);el('summary','⋯',more);const menu=el('div','',more,'actions');link(menu,'Drive 播放',l.view);if(canChange(r)&&r.published)button(menu,'修正／補登',()=>openEditor(r));if(user.admin)button(menu,'移除索引',()=>removeRecord(r));
+}
+async function manualApproval(r,action,status){
+ if(!user?.admin||busy||!r.published||!r.sharingConfirmed||r.source!=='manual')return;
+ const e=epoch,uid=auth.currentUser.uid;
+ if(action==='approve'&&!confirm('僅核准此 TEST 錄影 24 小時。請確認整段音訊不含病患或其他敏感識別資料，且院方允許送至 Gemini API。確定核准？'))return;
+ if(action==='revoke'&&!confirm('撤銷此錄影的 AI 核准？'))return;
+ setBusy(true);
+ try{if(action==='approve')await setDoc(ref('manualAIApprovals',r.fileId),{meetingId:r.meetingId,revision:r.revision,approvedAt:serverTimestamp(),approvedBy:uid});else await deleteDoc(ref('manualAIApprovals',r.fileId));if(current(e,uid)){notice(action==='approve'?'已核准此錄影 24 小時；請使用公用帳號生成紀錄。':'已撤銷核准。');await showApproval(r,status);}}
+ catch(err){if(current(e,uid))notice('核准操作失敗：'+err.message,true);}finally{if(current(e,uid))setBusy(false);}
+}
+async function showApproval(r,status){
+ try{const d=await getDocFromServer(ref('manualAIApprovals',r.fileId)),a=d.data(),at=a?.approvedAt?.toMillis?.(),updated=r.updatedAt?.toMillis?.();const expiry=at+86400000;
+ status.textContent=d.exists()&&a.meetingId===r.meetingId&&a.revision===r.revision&&Number.isFinite(at)&&Number.isFinite(updated)&&updated<=at&&Date.now()>=at&&Date.now()<expiry?'AI 已核准 · 至 '+new Date(expiry).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'}):'AI 人工核准未生效（亦可使用原 TEST Meet 驗證）';}
+ catch{status.textContent='無法讀取 AI 核准狀態';}
 }
 function render(){if(!ready||!user)return;const root=$('records');root.replaceChildren();const month=$('month').value,filter=$('filter').value,q=$('search').value.trim().toLowerCase(),mrows=meetings.filter(m=>formal(m)&&String(m.date).startsWith(month));const paired=records.filter(r=>r.published&&mrows.some(m=>m.id===r.meetingId)),count=new Set(paired.map(r=>r.meetingId)).size;const pending=records.filter(r=>!r.published),expired=records.filter(r=>due(r,policy,today()));text('counts',`${month||'尚無排程'} · ${count}/${mrows.length} 場已有錄影 · ${paired.length} 段 · 可見待確認 ${pending.length} 段 · 待清理 ${expired.length} 段`);
  const pendRoot=$('pendingRows');pendRoot.replaceChildren();const monthPending=pending.filter(r=>!r.meetingId||String(r.date).startsWith(month));const visiblePending=monthPending.filter(r=>matching(r,selectedMeeting(r.meetingId),q));$('pendingPanel').hidden=filter!=='all';text('pendingTitle',`待處理錄影（${visiblePending.length}）`);if(filter==='all'){for(const r of visiblePending)renderFile(r,pendRoot);if(!visiblePending.length)el('p','目前沒有待處理錄影。',pendRoot,'muted');}
