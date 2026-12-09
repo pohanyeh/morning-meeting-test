@@ -61,7 +61,6 @@
     "2026-12-03",
     "2026-12-04",
     "2026-12-07",
-    "2026-12-09",
     "2026-12-11",
     "2026-12-14",
     "2026-12-21",
@@ -83,6 +82,19 @@
       "type": "Video",
       "doctor_id": "F",
       "doctor_name": "陳彥廷",
+      "locked": true
+    },
+    {
+      "meeting_id": "0998ad4e3ce94c1595c8b5317e71581d",
+      "period": "am",
+      "time": "08:30–09:00",
+      "expected_attendees": [
+        "葉柏漢"
+      ],
+      "date": "2026-12-09",
+      "type": "專題演講",
+      "doctor_id": "C",
+      "doctor_name": "葉柏漢",
       "locked": true
     },
     {
