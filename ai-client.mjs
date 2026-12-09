@@ -1,4 +1,4 @@
-import {aiServiceURL} from './ai-config.js?v=51150';
+import {aiServiceURL} from './ai-config.js?v=51151';
 export const AI_FIELDS=['topic','summary','q1','a1','q2','a2','comment'];
 export const eligibleAI=(r,id)=>r?.meetingId===id&&r.published===true&&r.sharingConfirmed===true&&['meet','manual'].includes(r.source);
 export function mergeProposal(existing,proposal){const result={...existing};for(const k of AI_FIELDS)if(typeof proposal[k]==='string'&&proposal[k].trim())result[k]=proposal[k];return result;}

@@ -1,12 +1,12 @@
 import {initialAttendance,encodeAttendance,attendanceText,rosterFromSchedule,attendanceStats,MAX_PEOPLE,MODES} from './attendance.mjs?v=51111';
 import {exportFile} from './export-client.mjs?v=51111';
-import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51150';
+import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51151';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import {getAuth,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {getFirestore,doc,collection,query,where,setDoc,getDocFromServer,getDocsFromServer,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import {firebaseConfig,googleClientId} from './firebase-config.js';
-import {AI_FIELDS,eligibleAI,mergeProposal,googleToken,analyzeAI,newRequestId,inspectAI} from './ai-client.mjs?v=51150';
-import {FIELDS,TYPES,DEFAULT_MONTHS,DEFAULT_CHIEF_TYPES,canEdit,canApprove,canStart,blank,normalize,ready,nextRevision,snapshot,overdue,matches} from './minutes-model.mjs?v=51150';
+import {AI_FIELDS,eligibleAI,mergeProposal,googleToken,analyzeAI,newRequestId,inspectAI} from './ai-client.mjs?v=51151';
+import {FIELDS,TYPES,DEFAULT_MONTHS,DEFAULT_CHIEF_TYPES,canEdit,canApprove,canStart,blank,normalize,ready,nextRevision,snapshot,overdue,matches} from './minutes-model.mjs?v=51151';
 const $=id=>document.getElementById(id), db=getFirestore(initializeApp(firebaseConfig)), auth=getAuth();
 $('logout').onclick=async()=>{if(busy)return;if(dirty&&!confirm('尚有未儲存內容，確定登出？'))return;try{await signOut(auth);}catch(e){txt('status','登出失敗：'+e.message);}};
 $('fields').addEventListener('submit',e=>e.preventDefault());
