@@ -1,5 +1,5 @@
 import {doc,collection,query,where,getDocFromServer,getDocsFromServer,setDoc,updateDoc,serverTimestamp,onSnapshot} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
-import {jobData,newJobId} from './background-model.mjs?v=51180';
+import {jobData,newJobId} from './background-model.mjs?v=51181';
 export async function promptBinding(db){const [a,p]=await Promise.all(['aiPolicy','aiPrompt'].map(id=>getDocFromServer(doc(db,'settings',id))));if(a.data()?.enabled!==true||!a.data()?.model)throw Error('請管理員先啟用 AI 並設定模型');return {model:a.data().model,promptRevision:p.data()?.revision??0,fallback:a.data().fallback||''};}
 export async function submitJob(db,auth,args){const user=auth.currentUser;if(!user)throw Error('請先登入');const binding=args.kind==='ai'?await promptBinding(db):{};if(auth.currentUser?.uid!==user.uid)throw Error('登入已變更');const id=newJobId();await setDoc(doc(db,'backgroundJobs',id),jobData({...args,user,stamp:serverTimestamp(),binding}));return id;}
 export function subscribeJobs(db,mid,onData,onError){const q=mid?query(collection(db,'backgroundJobs'),where('meetingId','==',mid)):collection(db,'backgroundJobs');return onSnapshot(q,s=>onData(s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0))),onError);}

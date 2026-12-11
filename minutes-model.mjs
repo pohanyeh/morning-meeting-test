@@ -7,7 +7,7 @@ export function canEdit(user,meeting,chiefTypes){return Boolean(user?.enabled&&m
 export function canApprove(user,meeting,chiefTypes){return canEdit(user,meeting,chiefTypes);}
 export function canStart(user,meeting,openMonths,chiefTypes,existing){return canEdit(user,meeting,chiefTypes)&&(existing||user.admin||openMonths.includes(meeting.date.slice(0,7)));}
 export function blank(meeting,expected=[]){return {topic:meeting.topic||'',chair:'周宏達主任',location:'13B 討論室',attendees:expected.join('、'),summary:'',q1:'',a1:'',q2:'',a2:'',comment:''};}
-export function normalize(input){const o={};for(const [k,n] of Object.entries(FIELDS)){const v=input[k];if(typeof v!=='string'||v.length>n)throw Error('欄位格式或長度不符：'+k);o[k]=v.trim();}return o;}
+export function normalize(input){const o={};for(const [k,n] of Object.entries(FIELDS)){const v=input[k];if(typeof v!=='string'||v.length>n)throw Error('欄位格式或長度不符：'+k);o[k]=v.trim();}if(input.discussionSuggested!==undefined){if(typeof input.discussionSuggested!=='boolean')throw Error('教學建議註記格式錯誤');o.discussionSuggested=input.discussionSuggested;}return o;}
 export function ready(data){const o=normalize(data);return Object.keys(FIELDS).every(k=>o[k].length>0);}
 export function nextRevision(current,expected){const rev=current?.revision||0;if(rev!==expected)throw Error('VERSION_CONFLICT');return rev+1;}
 export function snapshot(meeting,data){return {date:meeting.date,time:meeting.time,type:meeting.type,doctorId:meeting.doctorId,doctorName:meeting.doctorName,content:normalize(data)};}

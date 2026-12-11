@@ -1,4 +1,4 @@
-import {aiServiceURL} from './ai-config.js?v=51180';
+import {aiServiceURL} from './ai-config.js?v=51181';
 export const AI_FIELDS=['topic','summary','q1','a1','q2','a2','comment'];
 export const eligibleAI=(r,id)=>r?.meetingId===id&&r.published===true&&r.sharingConfirmed===true&&['meet','manual'].includes(r.source);
 export function mergeProposal(existing,proposal){const result={...existing};for(const k of AI_FIELDS)if(typeof proposal[k]==='string'&&proposal[k].trim())result[k]=proposal[k];return result;}
@@ -9,3 +9,8 @@ export function newRequestId(){return [...crypto.getRandomValues(new Uint8Array(
 export async function checkAI(auth){if(!/^https:\/\/[a-z0-9.-]+\.run\.app\/?$/.test(aiServiceURL))throw Error('AI 服務尚未部署');const token=await auth.currentUser.getIdToken();const r=await fetch(aiServiceURL.replace(/\/$/,'')+'/check',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}',cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.error||'API 檢查失敗');return d;}
 
 export async function inspectAI(auth,google,meetingId,fileIds){if(!/^https:\/\/[a-z0-9.-]+\.run\.app\/?$/.test(aiServiceURL))throw Error('AI 服務尚未部署');const token=await auth.currentUser.getIdToken();const res=await fetch(aiServiceURL.replace(/\/$/,'')+'/inspect',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({googleToken:google,meetingId,fileIds,confirmTest:true}),cache:'no-store'});const data=await res.json();if(!res.ok)throw Error(data.error||'錄影來源檢查失敗');if(data.meetingId!==meetingId||!Array.isArray(data.media))throw Error('錄影資訊格式異常');return data;}
+
+const AI_PREFIX=/^(?:\s*[「『【(（]?AI\s*(?:整理\s*[/／]\s*)?建議(?:問答|評語)(?:[（(]非逐字發言[）)])?[」』】)）]?\s*[:：]?\s*)+/i;
+export function cleanSuggestion(v){return typeof v==='string'?v.replace(AI_PREFIX,'').trim():'';}
+export function cleanProposal(p){return Object.fromEntries(AI_FIELDS.map(k=>[k,cleanSuggestion(p[k])]));}
+export function hasSuggestionPrefix(v){return typeof v==='string'&&AI_PREFIX.test(v);}

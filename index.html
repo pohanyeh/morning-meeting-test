@@ -17,7 +17,8 @@ main{max-width:1500px;margin:auto;padding:26px 22px 50px}header{display:flex;jus
 @page{size:A4 landscape;margin:12mm}
 @media print{html,body{background:white!important;color:black!important;color-scheme:light}body>main{display:none!important}#printSheet{display:block!important;font:10pt Arial,"Microsoft JhengHei",sans-serif;color:black}#printSheet h1{font-size:17pt}#printSheet p{font-size:10pt}#printSheet table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9pt}#printSheet th,#printSheet td{border:1px solid #777;padding:5px;vertical-align:top;color:black;background:white;white-space:pre-wrap;overflow-wrap:anywhere}#printSheet thead{display:table-header-group}#printSheet tr{break-inside:avoid;page-break-inside:avoid}}
 [hidden]{display:none!important}.meeting[data-date]{cursor:pointer;display:block;width:100%;border:0;text-align:left;font:inherit}.meeting[data-date][aria-pressed="true"]{outline:3px solid #93c5fd;outline-offset:2px}#meetDetail{scroll-margin-top:12px}#meetDetail a,#meetClose{display:inline-block;padding:12px 16px;border-radius:8px;background:#2563eb;color:white;text-decoration:none;border:0;font:inherit;min-height:44px}#meetClose{float:right;background:#374151}#meetDetail p{overflow-wrap:anywhere}@media(max-width:780px){#meetAction a{display:block;text-align:center}}
-#homeAuth{max-width:100%;overflow-wrap:anywhere}#homeAuth button{min-height:44px}#meetDetail .detailNotes a{background:none;color:var(--accent);padding:4px;min-height:0;text-decoration:underline}#meetAttendees .name-chip{margin:2px}header{flex-wrap:wrap}#meetWrap{overflow:hidden;box-sizing:border-box}#meetAlways a{display:inline-block;padding:12px 16px;border-radius:8px;background:#2563eb;color:white;text-decoration:none;min-height:44px;box-sizing:border-box}#meetWrap #meetDetail{margin-top:0}</style>
+#homeAuth{max-width:100%;overflow-wrap:anywhere}#homeAuth button{min-height:44px}#meetDetail .detailNotes a{background:none;color:var(--accent);padding:4px;min-height:0;text-decoration:underline}#meetAttendees .name-chip{margin:2px}header{flex-wrap:wrap}#meetWrap{overflow:hidden;box-sizing:border-box}#meetAlways a{display:inline-block;padding:12px 16px;border-radius:8px;background:#2563eb;color:white;text-decoration:none;min-height:44px;box-sizing:border-box}#meetWrap #meetDetail{margin-top:0}a:link,a:visited{color:#93c5fd}
+</style>
 </head>
 <body><main>
 <header><div><h1>眼科晨會行事曆</h1><p class="sub">每週一至週五 · 2026/12–2027/06</p></div><div id="homeAuth"><div id="gisLogin" hidden><div id="gisButton"></div></div><div id="browserNotice" hidden>請使用 Safari 或 Chrome 開啟。<button id="copyLoginUrl">複製網址</button></div><button id="login" hidden>備用 Google 登入</button><span id="homeIdentity"></span> <button id="logout" hidden>登出</button> <a id="minutesLink" href="./minutes.html" hidden style="display:none!important">晨會紀錄</a><p id="gisStatus" role="status"></p></div></header>
@@ -39,10 +40,10 @@ main{max-width:1500px;margin:auto;padding:26px 22px 50px}header{display:flex;jus
 </div>
 <div class="stats"><section><h2>本月各會議數量</h2><label>月份 <select id="typeMonth"></select></label><div class="scroll"><table><thead><tr><th>會議種類</th><th class="number">場次</th><th>負責醫師</th></tr></thead><tbody id="typeBody"></tbody></table></div><p class="summary" id="typeSummary"></p></section><section><h2>本月各醫師場次</h2><label>月份 <select id="doctorMonth"></select></label><div class="scroll"><table><thead><tr><th>醫師姓名</th><th class="number">全部場次</th><th class="number">平均分配計數</th></tr></thead><tbody id="doctorBody"></tbody></table></div><p class="summary">平均分配計數不含科事務會議及 RRC 會議。</p></section></div></div></div></main><div id="printSheet" aria-hidden="true"></div>
 <script type="module">
-import {mountPresentations,presentationConfigured,clearPresentationPreviews} from './presentation-client.mjs?v=51180';
+import {mountPresentations,presentationConfigured,clearPresentationPreviews} from './presentation-client.mjs?v=51181';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import {getFirestore,collection,onSnapshot,doc,getDocFromServer} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
-import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51180';
+import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51181';
 import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithCredential,signOut} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {firebaseConfig, googleClientId} from './firebase-config.js';
 
