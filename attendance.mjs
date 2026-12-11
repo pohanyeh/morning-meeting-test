@@ -5,7 +5,7 @@ const invalidName=n=>typeof n!=='string'||!n.trim()||n.length>30||/公用帳號|
 const uniqueNames=names=>[...new Set((Array.isArray(names)?names:[]).filter(n=>!invalidName(n)).map(n=>n.trim()))];
 export function rosterFromSchedule(doctors){
   const names=[...'ABCDEFGH'].map(id=>doctors?.[id]);
-  if(names.some(invalidName)||new Set(names.map(n=>n.trim())).size!==8)throw Error('排程缺少完整 A–H 醫師名單，請管理員確認 schedule.json。');
+  if(names.some(invalidName)||new Set(names.map(n=>n.trim())).size!==8)throw Error('排程缺少完整 A–H 醫師名單，請管理員確認正式排程。');
   return names.map(n=>n.trim());
 }
 export function decodeAttendance(text){if(!text?.startsWith(MARK))return null;const a=JSON.parse(text.slice(MARK.length));if(!Array.isArray(a)||a.length>MAX_PEOPLE||a.some(r=>!r||typeof r.n!=='string'||typeof r.r!=='string'||typeof r.s!=='string'||typeof r.e!=='boolean'))throw Error('出席資料格式錯誤');return a;}

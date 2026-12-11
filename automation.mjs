@@ -1,10 +1,10 @@
-import {subscribeJobs,revokeJob} from './background-client.mjs?v=51181';
-import {activeJob,jobText,jobStatuses} from './background-model.mjs?v=51181';
+import {subscribeJobs,revokeJob} from './background-client.mjs?v=51200';
+import {activeJob,jobText,jobStatuses} from './background-model.mjs?v=51200';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import {getAuth,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {getFirestore,doc,collection,getDocsFromServer,getDocFromServer,setDoc,serverTimestamp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import {firebaseConfig} from './firebase-config.js';
-import {setNavUser} from './site-nav.js?v=51181';
+import {setNavUser} from './site-nav.js?v=51200';
 import {TYPES} from './minutes-model.mjs';
 const $=id=>document.getElementById(id),db=getFirestore(initializeApp(firebaseConfig)),auth=getAuth(),policy=doc(db,'settings','automation');
 const presSettings=document.createElement('details');presSettings.innerHTML='<summary>簡報附件與 AI 容量設定</summary>'; $('saveDefaults').after(presSettings);const presInputs={};for(const [k,label,def,min,max,scale] of [['maxFiles','每場有效附件份數',3,1,10,1],['maxBytes','單檔容量 MB',100,1,200,1000000],['aiFiles','AI 附件份數',5,1,10,1],['aiPages','AI 文件總頁數',200,1,500,1],['aiBytes','AI 文件合計 MB',100,1,200,1000000]]){const l=document.createElement('label');l.textContent=label+' ';const n=document.createElement('input');n.type='number';n.min=min;n.max=max;n.step=1;n.value=def;l.append(n);presSettings.append(l);presInputs[k]={n,def,scale,min,max};}const presSave=document.createElement('button');presSave.type='button';presSave.textContent='儲存附件設定';presSettings.append(presSave);presSave.onclick=async()=>{if(!admin)return;try{const data={};for(const [k,{n,min,max,scale}] of Object.entries(presInputs)){const v=Number(n.value);if(!Number.isSafeInteger(v)||v<min||v>max)throw Error('附件限制超過允許範圍');data[k]=v*scale;}await setDoc(doc(db,'settings','presentationPolicy'),{...data,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid});$('status').textContent='附件設定已儲存';}catch(e){$('status').textContent=e.message;}};

@@ -1,0 +1,29 @@
+export function mountScheduleSync({root,button,file,authorized,request}){
+ const el=(tag,t,parent)=>{const e=document.createElement(tag);e.textContent=t||'';parent.append(e);return e};
+ const parent=root.parentNode,box=document.createElement('div');root.after(box);root.setAttribute('role','status');let epoch=0,busy=false,source=null,mapping={},allowNew=false,allowCancel=false,preview=null;
+ const say=t=>root.textContent=t;const line=x=>x?`${x.date}｜${x.time||'未定'}｜${x.type}｜${x.doctorName||'—'}${x.active?'':'（停用）'}`:'—';
+ function reset(){epoch++;busy=false;source=null;preview=null;mapping={};allowNew=allowCancel=false;box.replaceChildren();say('等待檢查');button.disabled=false;}
+ const payload=()=>({...source,mapping,acceptNew:allowNew,acceptCancel:allowCancel});
+ async function check(){if(!authorized()||busy)return;reset();const e=epoch;busy=true;button.disabled=true;say('讀取排程並比較…');try{const f=file.files[0];let data;if(f)data=JSON.parse(await f.text());else{const r=await fetch('./schedule.json',{cache:'no-store'});if(!r.ok)throw Error('GitHub schedule.json 讀取失敗');data=await r.json();}if(e!==epoch||!authorized())return;source={schedule:data};await compare(e);}catch(err){if(e===epoch){say('檢查失敗：'+err.message);try{await history(e);}catch{} }}finally{if(e===epoch){busy=false;button.disabled=false;}}}
+ async function history(e){const h=await request({action:'schedule-history'});if(e!==epoch||!authorized())return;
+  const d=el('details','',box);el('summary',`同步歷史／回復（目前版本 ${h.version}）`,d);if(h.export){const b=el('button','下載 Firestore 正式排程 JSON',d);b.onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(h.export,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='schedule.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};}
+  for(const x of h.history){const row=el('p',`V${x.version}｜${new Date(x.at).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'})}｜${x.count} 筆｜${x.actorName||x.actor||'管理員'}`,d);const b=el('button','預覽回復',row);b.onclick=()=>restore(String(x.version));}
+  const row=el('p','指定較早版本：',d),inp=el('input','',row);inp.type='number';inp.min='1';const b=el('button','預覽回復指定版本',row);b.onclick=()=>restore(inp.value);
+ }
+ async function compare(e){const p=await request({action:'schedule-preview',...payload()});if(e!==epoch||!authorized())return;preview=p;box.replaceChildren();say(`新增 ${p.new.length}｜修改 ${p.changes.filter(x=>x.kind==='修改').length}｜取消 ${p.changes.filter(x=>x.kind==='取消').length}｜設定${p.metadataChanged?'有變更':'相同'}`);
+  if(Object.keys(p.resolvedMapping||{}).length)el('p','已確認 ID 對應：'+Object.entries(p.resolvedMapping).map(([a,b])=>a.slice(0,8)+' → '+b.slice(0,8)).join('、'),box);
+  if(p.new.length||p.removed.length){el('p','不同 ID 不會自動配對。請為新增列選擇是否沿用原 ID；其餘新增／取消需明確確認。',box);
+   for(const [id,x] of Object.entries(p.unmatchedIncoming)){const row=el('p',line(x)+' ',box);const sel=el('select','',row);sel.add(new Option('保留新 ID', ''));for(const [old,v] of Object.entries(p.unmatchedExisting))sel.add(new Option('沿用：'+line(v),old));sel.onchange=()=>{if(sel.value)mapping[id]=sel.value;else delete mapping[id];preview=null;commit.disabled=true;};}
+   for(const [id,old] of Object.entries(mapping)){const r=el('p','已配對 '+id.slice(0,8)+' → '+old.slice(0,8)+' ',box);const b=el('button','取消配對',r);b.onclick=()=>{delete mapping[id];recheck();};}
+   for(const [label,field,v] of [['確認未配對新增場次','new',allowNew],['確認未配對移除場次標記取消（不刪資料）','cancel',allowCancel]]){const l=el('label','',box);const c=el('input','',l);c.type='checkbox';c.checked=v;l.append(label);c.onchange=()=>{if(field==='new')allowNew=c.checked;else allowCancel=c.checked;preview=null;commit.disabled=true;};}
+  }
+  if(Object.keys(p.metadataDiff||{}).length){const md=el('details','',box);el('summary','排程設定差異',md);for(const [k,v] of Object.entries(p.metadataDiff)){const x=el('p',k+'：'+JSON.stringify(v.before??'尚未設定')+' → '+JSON.stringify(v.after),md);x.style.overflowWrap='anywhere';}}
+  const detail=el('details','',box);detail.open=p.changes.length>0&&p.changes.length<=10;el('summary',`差異明細（${p.changes.length} 筆）`,detail);for(const x of p.changes){const r=el('p',`${x.kind}｜${x.id.slice(0,8)}\n原：${line(x.before)}\n新：${line(x.after)}`,detail);r.style.whiteSpace='pre-wrap';for(const k of ['period','locked','expectedAttendees','scheduleVisible','scheduleCancelled'])if(JSON.stringify(x.before?.[k])!==JSON.stringify(x.after?.[k]))el('div',`${({period:'時段',locked:'鎖定',expectedAttendees:'出席',scheduleVisible:'顯示',scheduleCancelled:'取消標記'})[k]}：${JSON.stringify(x.before?.[k]??null)} → ${JSON.stringify(x.after?.[k]??null)}`,r);}
+  const rec=el('button','更新配對及確認的預覽',box);rec.onclick=recheck;const commit=el('button','確認並同步排程',box);commit.disabled=!p.canCommit||(!p.changes.length&&!p.metadataChanged);commit.onclick=async()=>{if(!authorized()||busy||!preview||preview!==p||!confirm('確定發布本次預覽？既有內容及歷史紀錄保留。'))return;busy=true;commit.disabled=true;button.disabled=true;try{const r=await request({action:'schedule-commit',...payload(),token:p.token});if(e!==epoch)return;say(`同步成功：V${r.version}，${r.count} 筆`);box.replaceChildren();preview=null;await history(e);}catch(err){if(e===epoch)say('同步未完成：'+err.message+'。請重新檢查。');}finally{if(e===epoch){busy=false;button.disabled=false;}}};
+  try{await history(e);}catch(err){if(e===epoch)el('p','歷史讀取失敗：'+err.message,box);}
+ }
+ async function recheck(){if(!authorized()||!source||busy)return;const e=epoch;busy=true;button.disabled=true;try{await compare(e);}catch(err){if(e===epoch)say('預覽失敗：'+err.message);}finally{if(e===epoch){busy=false;button.disabled=false;}}}
+ async function restore(v){if(!authorized()||busy||!v)return;reset();source={restore:v};await recheck();}
+ const github=el('button','比較 GitHub 排程',parent);github.onclick=()=>{file.value='';check();};
+ button.onclick=check;file.onchange=check;return {reset,check};
+}
