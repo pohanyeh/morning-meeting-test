@@ -43,11 +43,11 @@ main{max-width:1500px;margin:auto;padding:26px 22px 50px}header{display:flex;jus
 </div>
 <div class="stats"><section><h2>本月各會議數量</h2><label>月份 <select id="typeMonth"></select></label><div class="scroll"><table><thead><tr><th>會議種類</th><th class="number">場次</th><th>負責醫師</th></tr></thead><tbody id="typeBody"></tbody></table></div><p class="summary" id="typeSummary"></p></section><section><h2>本月各醫師場次</h2><label>月份 <select id="doctorMonth"></select></label><div class="scroll"><table><thead><tr><th>醫師姓名</th><th class="number">全部場次</th><th class="number">平均分配計數</th></tr></thead><tbody id="doctorBody"></tbody></table></div><p class="summary">平均分配計數不含科事務會議及 RRC 會議。</p></section></div></div></div></main><div id="printSheet" aria-hidden="true"></div>
 <script type="module">
-import {publishedSchedule} from './schedule-public.mjs?v=51200';
-import {mountPresentations,presentationConfigured,clearPresentationPreviews,presentationCall} from './presentation-client.mjs?v=51200';
+import {publishedSchedule} from './schedule-public.mjs?v=51201';
+import {mountPresentations,presentationConfigured,clearPresentationPreviews,presentationCall} from './presentation-client.mjs?v=51201';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import {getFirestore,collection,onSnapshot,doc,getDocFromServer} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
-import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51200';
+import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51201';
 import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithCredential,signOut} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {firebaseConfig, googleClientId} from './firebase-config.js';
 
