@@ -1,4 +1,4 @@
-import {PRESENTATION_URL} from './presentation-config.js?v=51202';
+import {PRESENTATION_URL} from './presentation-config.js?v=51203';
 export const presentationConfigured=()=>/^https:\/\/[a-z0-9.-]+\.run\.app\/?$/i.test(PRESENTATION_URL);
 export async function presentationCall(auth,payload){
  const u=auth.currentUser;if(!u)throw Error('請先登入');if(!presentationConfigured())throw Error('附件服務尚未設定');

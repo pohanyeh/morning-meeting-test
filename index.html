@@ -21,6 +21,12 @@ main{max-width:1500px;margin:auto;padding:26px 22px 50px}header{display:flex;jus
 
 /* V5.119: compact, readable meeting detail and status list */
 #meetDetail{padding:16px;display:grid;gap:8px;font-size:18px;line-height:1.45}#meetDetail h2{font-size:24px;margin:0;padding-right:50px;overflow-wrap:anywhere}#meetDetail p{margin:0}#meetClose{position:absolute;right:12px;top:12px;float:none}#meetDetail{position:relative}#meetInfo{font-size:21px;font-weight:600}#meetTopic{font-size:20px;font-weight:650;white-space:pre-wrap;overflow-wrap:anywhere}.meet-button-state{display:block;font-size:15px;font-weight:400;color:#e2e8ff;margin-top:3px}#meetState{font-size:15px;color:var(--muted)}#meetAction:empty{display:none}#meetAction a{display:block;text-align:center;box-sizing:border-box;width:100%;font-size:22px;font-weight:700;min-height:56px;padding:14px 8px;background:#345bd5;color:white}#meetAlways a{display:block;text-align:center;font-size:22px;font-weight:700;min-height:56px}#meetNotes{min-width:0;margin:0;font-size:18px;white-space:pre-wrap;overflow-wrap:anywhere}#meetNotes a,.meeting-list .notes-col a{display:inline;padding:0;background:none;color:#a9cfff;text-decoration:underline;overflow-wrap:anywhere}#meetDetail details{border-top:1px solid #536177;padding:8px 0 0;margin:0;min-width:0}#meetDetail summary,.schedule-download summary{cursor:pointer;font-size:19px;font-weight:650;min-height:40px;display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none}#meetDetail summary::-webkit-details-marker,.schedule-download summary::-webkit-details-marker{display:none}#meetDetail summary::after,.schedule-download summary::after{content:'▾';flex:none}#meetDetail details[open]>summary::after,.schedule-download[open]>summary::after{content:'▴'}#meetDetail .detail-body{padding:4px 0;min-width:0}#meetDetail .mm-presentation-row{padding:7px 0}#meetDetail .mm-presentation-actions button,.meeting-list .mm-presentation-actions button{min-height:44px;padding:8px;font:inherit;background:#345c8b;color:#fff;border:1px solid #7994b2;border-radius:7px}#meetDetail #homeMinutes a{background:none;color:#a9cfff;text-decoration:underline;padding:4px 0;min-height:44px}#meetDetail .detail-body p{margin:4px 0}.meeting-list{table-layout:auto;min-width:1080px;font-size:15px}.meeting-list th,.meeting-list td{padding:9px 10px;vertical-align:middle}.meeting-list .topic-col{width:36%;min-width:300px;overflow-wrap:anywhere;white-space:normal}.meeting-list .date-col,.meeting-list .doctor-col,.meeting-list .record-col,.meeting-list .name-chip{white-space:nowrap}.meeting-list .notes-col{width:15%;min-width:155px}.meeting-list .attendee-col{width:16%;min-width:180px}.meeting-list .record-col{min-width:108px}.meeting-list .notes-col details{white-space:normal}.meeting-list .notes-col summary{cursor:pointer;color:#a9cfff;min-height:30px}.meeting-list .notes-col .mm-presentation-row{display:block}.meeting-list .mm-presentation-actions{justify-content:flex-start}.status-complete{color:#86efac}.status-generating,.status-draft{color:#fcd34d}.status-ai-complete{color:#93c5fd}.status-none{color:#fca5a5}.status-future,.status-unknown{color:#cbd5e1}.schedule-download{border:1px solid #607087;border-radius:9px;margin-top:12px;padding:0 12px;background:#304760}.schedule-download summary{color:white;font-size:18px;min-height:54px}.schedule-download .exportbar{margin:4px 0 12px}.schedule-download button{min-height:44px}#downloadMonth{margin-left:auto;text-align:right}.record-col a{color:inherit!important;text-decoration:underline}.archive-note{font-size:15px;color:var(--muted);margin-top:4px}@media(max-width:780px){#meetDetail{padding:12px;gap:7px;font-size:18px}#meetDetail h2{font-size:22px}#meetInfo,#meetTopic{font-size:19px}.meeting-list{min-width:1000px}.meeting-list .topic-col{min-width:280px}.schedule-download summary{font-size:17px}} 
+
+/* V5.120.3 calendar: original table geometry retained; fit typography to its existing cards. */
+section[aria-label="每月晨會表"]>h2{font-size:23px;line-height:25.5px}
+.calendar.calendar-enlarged th{font-size:17px;line-height:21px}.calendar.calendar-enlarged .week{font-size:16px;line-height:21px}.calendar.calendar-enlarged .date{font-size:15px;line-height:18px}.calendar.calendar-enlarged .empty,.calendar.calendar-enlarged .empty-locked{font-size:16px;line-height:21px}
+.calendar.calendar-enlarged .meeting[data-date]:not(.calendar-fit-original){height:var(--card-height);min-height:var(--card-height);padding:5px 8px;line-height:1.15;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:2px;overflow-wrap:normal;white-space:normal}.calendar.calendar-enlarged .meeting:not(.calendar-fit-original) .meeting-time{font-size:var(--time-size,14px);line-height:1.15;margin:0;white-space:nowrap}.calendar.calendar-enlarged .meeting:not(.calendar-fit-original) .meeting-title{font-size:var(--title-size,17px);line-height:1.12;overflow-wrap:anywhere;max-width:100%}.calendar.calendar-enlarged .meeting:not(.calendar-fit-original) .doctor{font-size:var(--name-size,15px);line-height:1.12;margin:1px 0 0;padding:2px 6px;max-width:100%;overflow-wrap:anywhere}
+@media(max-width:780px){section[aria-label="每月晨會表"]>h2{font-size:21px}.calendar.calendar-enlarged th{font-size:15px}.calendar.calendar-enlarged .week{font-size:14px}.calendar.calendar-enlarged .date{font-size:14px}.calendar.calendar-enlarged .empty{font-size:15px}.calendar.calendar-enlarged .meeting[data-date]:not(.calendar-fit-original){padding:4px 5px}}
 </style>
 </head>
 <body><main>
@@ -43,11 +49,11 @@ main{max-width:1500px;margin:auto;padding:26px 22px 50px}header{display:flex;jus
 </div>
 <div class="stats"><section><h2>本月各會議數量</h2><label>月份 <select id="typeMonth"></select></label><div class="scroll"><table><thead><tr><th>會議種類</th><th class="number">場次</th><th>負責醫師</th></tr></thead><tbody id="typeBody"></tbody></table></div><p class="summary" id="typeSummary"></p></section><section><h2>本月各醫師場次</h2><label>月份 <select id="doctorMonth"></select></label><div class="scroll"><table><thead><tr><th>醫師姓名</th><th class="number">全部場次</th><th class="number">平均分配計數</th></tr></thead><tbody id="doctorBody"></tbody></table></div><p class="summary">平均分配計數不含科事務會議及 RRC 會議。</p></section></div></div></div></main><div id="printSheet" aria-hidden="true"></div>
 <script type="module">
-import {publishedSchedule} from './schedule-public.mjs?v=51202';
-import {mountPresentations,presentationConfigured,clearPresentationPreviews,presentationCall} from './presentation-client.mjs?v=51202';
+import {publishedSchedule} from './schedule-public.mjs?v=51203';
+import {mountPresentations,presentationConfigured,clearPresentationPreviews,presentationCall} from './presentation-client.mjs?v=51203';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import {getFirestore,collection,onSnapshot,doc,getDocFromServer} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
-import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51202';
+import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51203';
 import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithCredential,signOut} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {firebaseConfig, googleClientId} from './firebase-config.js';
 
@@ -130,6 +136,18 @@ function renderDoctorStats(){if(!schedule)return;
 }
 function hashTab(){if(location.hash==='#meetings')$('panel-meetings').scrollIntoView();}
 
+function fitCalendarTypography(){
+ const table=$('calendarBody').closest('table');if(!table||table.getBoundingClientRect().width===0)return;
+ const cards=[...table.querySelectorAll('button.meeting')];table.classList.remove('calendar-enlarged');
+ for(const b of cards){b.classList.remove('calendar-fit-original');for(const k of ['--card-height','--title-size','--time-size','--name-size'])b.style.removeProperty(k);}
+ const baseline=[...table.rows].map(r=>r.getBoundingClientRect().height);const heights=cards.map(b=>b.getBoundingClientRect().height);
+ for(let i=0;i<cards.length;i++)cards[i].style.setProperty('--card-height',heights[i]+'px');table.classList.add('calendar-enlarged');
+ const mobile=matchMedia('(max-width:780px)').matches;
+ for(const b of cards){let title=mobile?15:17,time=mobile?13:14,name=mobile?14:15;const set=()=>{b.style.setProperty('--title-size',title+'px');b.style.setProperty('--time-size',time+'px');b.style.setProperty('--name-size',name+'px');};set();const fits=()=>{const box=b.getBoundingClientRect();const nodes=[...b.children];return nodes.every(n=>{const r=n.getBoundingClientRect();return r.top>=box.top+.5&&r.bottom<=box.bottom-.5&&r.right<=box.right-.5&&n.scrollWidth<=n.clientWidth+1;});};for(let n=0;n<12&&!fits();n++){if(title>13)title--;else if(time>12)time--;else if(name>12)name--;else break;set();}if(!fits())b.classList.add('calendar-fit-original');}
+ if([...table.rows].some((r,i)=>Math.abs(r.getBoundingClientRect().height-baseline[i])>0.5)){table.classList.remove('calendar-enlarged');}
+}
+let calendarFitWidth=-1;const calendarScroll=$('calendarBody').closest('.scroll');if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{const w=calendarScroll.clientWidth;if(w&&w!==calendarFitWidth){calendarFitWidth=w;fitCalendarTypography();}}).observe(calendarScroll);else window.addEventListener('resize',fitCalendarTypography);
+if(document.fonts?.ready)document.fonts.ready.then(fitCalendarTypography);
 function render(){
  const month=$('month').value;const [y,m]=month.split('-').map(Number);
  const rows=schedule.meetings.filter(e=>e.date.slice(0,7)===month).sort((a,b)=>a.date.localeCompare(b.date));
@@ -150,7 +168,7 @@ function render(){
    }).join('');
    calendar+=`<tr><td class="week">第 ${++week} 週</td>${cells}</tr>`;
  }
- $('calendarBody').innerHTML=calendar;markSelection();
+ $('calendarBody').innerHTML=calendar;fitCalendarTypography();markSelection();
  $('status').textContent=`${month} · 共 ${rows.filter(isActive).length} 場會議`;renderMonthlyStats();
 }
 function renderMonthlyStats(){if(!schedule)return;const rows=schedule.meetings.filter(e=>e.date.startsWith($('typeMonth').value)),doctorRows=schedule.meetings.filter(e=>e.date.startsWith($('doctorMonth').value));
