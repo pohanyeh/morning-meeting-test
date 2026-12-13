@@ -1,16 +1,16 @@
-import {displayType} from './hospital-report.mjs?v=51204';
+import {displayType} from './hospital-report.mjs?v=51205';
 let hospitalPolicy={};
-import {presentationCall,presentationConfigured} from './presentation-client.mjs?v=51204';
-import {jobData,newJobId} from './background-model.mjs?v=51204';
-import {promptBinding} from './background-client.mjs?v=51204';
+import {presentationCall,presentationConfigured} from './presentation-client.mjs?v=51205';
+import {jobData,newJobId} from './background-model.mjs?v=51205';
+import {promptBinding} from './background-client.mjs?v=51205';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import {getAuth,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {getFirestore,doc,collection,query,where,getDocFromServer,getDocsFromServer,setDoc,deleteDoc,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import {firebaseConfig,googleClientId} from './firebase-config.js';
-import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51204';
-import {DEFAULT_CHIEF_TYPES} from './minutes-model.mjs';
-import {DEFAULT_POLICY,SHARED_EMAIL,manager,scanAllowed,formal,mayPair,mayChange,driveId,driveLinks,meetCode,localDateTime,policyFrom,due,expiresOn,suggestedName,recordData,updateData,validId} from './recordings-model.mjs';
-import {discover,discoverySummary,MEET_SCOPE,DRIVE_SCOPE} from './meet-recordings.mjs?v=51204';
+import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51205';
+import {DEFAULT_CHIEF_TYPES} from './minutes-model.mjs?v=51205';
+import {DEFAULT_POLICY,SHARED_EMAIL,manager,scanAllowed,formal,mayPair,mayChange,driveId,driveLinks,meetCode,localDateTime,policyFrom,due,expiresOn,suggestedName,recordData,updateData,validId} from './recordings-model.mjs?v=51205';
+import {discover,discoverySummary,MEET_SCOPE,DRIVE_SCOPE} from './meet-recordings.mjs?v=51205';
 const $=id=>document.getElementById(id),db=getFirestore(initializeApp(firebaseConfig)),auth=getAuth();
 const ref=(name,id)=>doc(db,name,id),text=(id,s)=>$(id).textContent=s;
 const el=(tag,s,parent,cls)=>{const n=document.createElement(tag);n.textContent=s;if(cls)n.className=cls;parent.append(n);return n;};
@@ -47,7 +47,7 @@ async function load(e,uid){
  const focus=selectedMeeting(requestedMeeting);if(requestedMeeting){const m=focus;if(m){$('search').value=m.date;document.getElementById('returnToMinutes')?.remove();const a=document.createElement('a');a.id='returnToMinutes';a.href='./minutes.html?aiMeeting='+encodeURIComponent(m.id);a.textContent='返回此場晨會紀錄';a.style.cssText='display:inline-block;padding:10px;margin:8px 0';$('records').before(a);}requestedMeeting='';}
  setupControls();$('controlsPanel').hidden=$('listPanel').hidden=false;ready=true;render();if(focus){const card=[...$('records').querySelectorAll('[data-meeting-id]')].find(x=>x.dataset.meetingId===focus.id);if(card){card.style.outline='2px solid #93c5fd';card.scrollIntoView({block:'center',behavior:'auto'});}}if(playingId&&!records.some(r=>r.fileId===playingId))clearPlayer();
 }
-function matching(r,m,q){return !q||[r?.originalName,r?.fileId,r?.date,r?.type,r?.doctorName,m?.date,m?.type,m?.doctorName,m?.topic].some(v=>String(v||'').toLowerCase().includes(q));}
+function matching(r,m,q){return !q||[r?.originalName,r?.fileId,r?.date,r?.type,displayType(r?.type,hospitalPolicy),r?.doctorName,m?.date,m?.type,displayType(m?.type,hospitalPolicy),m?.doctorName,m?.topic].some(v=>String(v||'').toLowerCase().includes(q));}
 function renderFile(r,root){
  const row=el('div','',root,'file-row');row.dataset.fileId=r.fileId;const info=el('div','',row);const name=el('div',suggestedName(r,records),info,'file-title');name.title='建議歸檔名稱，尚未改動 Google Drive 原始檔';
  const state=el('small',r.published?'已配對':r.meetingId?'已配對 · 待確認分享':'待配對',info,r.published?'success':'warning');
@@ -85,7 +85,7 @@ function render(){if(!ready||!user)return;const root=$('records');root.replaceCh
  if(!shown)el('p','本月沒有符合篩選條件的場次。',root,'muted');setBusy(busy);
 }
 function play(r){if(!ready||!user||!records.some(x=>x.fileId===r.fileId))return;const l=driveLinks(r.fileId);playingId=r.fileId;text('playerTitle',suggestedName(r,records));$('playerPanel').hidden=false;$('openDrive').href=l.view;$('downloadDrive').href=l.download;$('playerFrame').src=l.preview;$('playerPanel').scrollIntoView({block:'start',behavior:'smooth'});}
-function optionsForEdit(selected,existing){const s=$('meeting');s.replaceChildren();if(manager(user))s.add(new Option('尚未配對（待處理）',''));for(const m of meetings.filter(canPair))s.add(new Option(`${m.date} · ${m.time} · ${displayType(m.type,hospitalPolicy)} · ${m.doctorName}`,m.id));if(existing?.meetingId&&!Array.from(s.options).some(o=>o.value===existing.meetingId))s.add(new Option(`${existing.date} · ${existing.type} · 原歷史場次`,existing.meetingId));if(Array.from(s.options).some(o=>o.value===selected))s.value=selected;else if(!manager(user)&&s.options.length)s.selectedIndex=0;s.required=!manager(user);}
+function optionsForEdit(selected,existing){const s=$('meeting');s.replaceChildren();if(manager(user))s.add(new Option('尚未配對（待處理）',''));for(const m of meetings.filter(canPair))s.add(new Option(`${m.date} · ${m.time} · ${displayType(m.type,hospitalPolicy)} · ${m.doctorName}`,m.id));if(existing?.meetingId&&!Array.from(s.options).some(o=>o.value===existing.meetingId))s.add(new Option(`${existing.date} · ${displayType(existing.type,hospitalPolicy)} · 原歷史場次`,existing.meetingId));if(Array.from(s.options).some(o=>o.value===selected))s.value=selected;else if(!manager(user)&&s.options.length)s.selectedIndex=0;s.required=!manager(user);}
 function openEditor(existing=null,meetingId=''){if(busy||!ready||!user||(existing&&!canChange(existing))||(!existing&&!hasEdit()))return;clearEditor();editOriginal=existing;editId=existing?.fileId||'';editRevision=existing?.revision||0;editInitialMeeting=existing?.meetingId||'';text('editTitle',existing?'修正錄影配對及補登':'人工補登錄影');$('file').value=editId;$('file').readOnly=!!existing;$('original').value=existing?.originalName||'';$('original').readOnly=!!existing?.originalName;$('size').value=existing&&existing.sizeBytes>=0?String(Math.round(existing.sizeBytes/1024**2*10)/10):'';$('size').disabled=!!existing;$('sizeLabel').hidden=!!existing&&existing.sizeBytes<0;optionsForEdit(existing?.meetingId??meetingId,existing);$('sharedConfirmed').checked=!!existing?.sharingConfirmed&&!!existing?.meetingId;$('keepForever').checked=!!existing?.keepForever;text('editHint',`人工上傳預設上限 ${policy.maxUploadMB>=1024?policy.maxUploadMB/1024+' GB':policy.maxUploadMB+' MB'}。支援 MP4／MOV／WebM。請先在限制存取的 Drive 資料夾上傳影片，或選取既有錄影，再貼入連結。`);renderBGConsent();$('editPanel').hidden=false;$('editPanel').scrollIntoView({block:'start',behavior:'smooth'});}
 async function saveRecording(ev){ev.preventDefault();if(!ready||!user||busy)return;const e=epoch,uid=auth.currentUser.uid;let saved;try{const fileId=driveId($('file').value),id=$('meeting').value,selected=selectedMeeting(id),previous=records.find(r=>r.fileId===editId);if(editId&&!previous)throw Error('錄影資料已變更，請重新載入');if(id&&id!==previous?.meetingId&&!canPair(selected))throw Error('無此場次補登權限');if(!id&&!manager(user))throw Error('請選擇有權限的正式晨會');const acl=$('sharedConfirmed').checked;if(acl&&!id)throw Error('未配對錄影不可提供全科查閱');const name=$('original').value,keepForever=$('keepForever').checked,stamp=serverTimestamp();
  if(!editId&&records.some(r=>r.fileId===fileId))throw Error('此 File ID 已有錄影資料，請修正原紀錄，不可重複補登');

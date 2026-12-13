@@ -7,13 +7,160 @@ export function locationFor(m,p={},meetEnabled=false){const locs=Array.isArray(p
 export function displayType(type,p={}){const n=p.names?.[type];return typeof n==='string'&&n.trim()?n.trim():type;}
 export function hospitalType(type,p={}){const t=p.mapping?.[type];return typeof t==='string'&&(HOSPITAL_TYPES.slice(0,-1).includes(t)||/^其他：\S/.test(t))?t:TYPE_MAP[type]||type;}
 export function expectedCount(m){if(!Array.isArray(m.expectedAttendees))return '未定';return String(new Set(m.expectedAttendees.filter(x=>typeof x==='string'&&x.trim()&&!/公用帳號|tucheng\.oph@gmail\.com/i.test(x)).map(x=>x.trim())).size);}
-export function reportRow(m,p={},meetEnabled=false){const day='日一二三四五六'[new Date(m.date+'T00:00:00Z').getUTCDay()]||'—';const date=m.date+'（'+day+'）';if(m.active!==true)return [date,'—','停會','—','—','—','—','—','—'];return [date,m.time||'未定',hospitalType(m.type,p),COURSE.includes(m.courseCategory)?m.courseCategory:'—',m.topic?.trim()||'未定',m.doctorName||'—',locationFor(m,p,meetEnabled),expectedCount(m),typeof m.notes==='string'?m.notes.replace(/https?:\/\/[^\s<>"'，。；、]+/g,'').trim()||'—':'—'];}
+export function reportRow(m,p={},meetEnabled=false){const day='日一二三四五六'[new Date(m.date+'T00:00:00Z').getUTCDay()]||'—';const date=m.date+'（'+day+'）';if(m.active!==true)return [date,'—','停會','—','—','—','—','—','—'];return [date,m.time||'未定',hospitalType(m.type,p),effectiveCourse(m,p)||'—',m.topic?.trim()||'未定',m.doctorName||'—',locationFor(m,p,meetEnabled),expectedCount(m),typeof m.notes==='string'?m.notes.replace(/https?:\/\/[^\s<>"'，。；、]+/g,'').trim()||'—':'—'];}
+// Missing/empty legacy values inherit. Explicitly choosing no category must survive
+// a later change to the type default without rewriting any existing documents.
+export const NO_COURSE='__none__';
+export function effectiveCourse(m,p={}){
+ const value=m.courseCategory==null||m.courseCategory===''?p.courseDefaults?.[m.type]:m.courseCategory;
+ return COURSE.includes(value)?value:'';
+}
+function element(tag,text,parent){
+ const n=document.createElement(tag);n.textContent=text;parent.append(n);return n;
+}
+export function reportControls(card,m,policy,onChange){
+ const wrap=element('details','',card);wrap.className='report-controls';
+ const summary=element('summary','',wrap);
+ const label=element('label','課程分類',wrap);
+ const sel=element('select','',label);
+ sel.setAttribute('aria-label','課程分類');
+ let inherited=effectiveCourse({type:m.type},policy)||'未指定';
+ sel.add(new Option('沿用預設（'+inherited+'）',''));
+ for(const v of COURSE)sel.add(new Option(v,v));
+ sel.add(new Option('未指定（不沿用預設）',NO_COURSE));
+ sel.value=COURSE.includes(m.courseCategory)||m.courseCategory===NO_COURSE?m.courseCategory:'';
+ function describe(){
+  summary.textContent='課程分類 · '+(sel.value===NO_COURSE?'未指定（個別設定）':sel.value?sel.value+'（個別設定）':inherited+'（沿用預設）');
+ }
+ describe();
+ sel.onchange=()=>{describe();onChange()};
+ let loc=null;
+ if(policy.individual===true){
+  const l=element('label','晨會表地點（選填）',card);
+  loc=element('select','',l);loc.add(new Option('使用預設',''));
+  for(const v of policy.locations||[])loc.add(new Option(v,v));
+  loc.value=(policy.locations||[]).includes(m.location)?m.location:'';
+  loc.onchange=onChange;
+ }
+ const read=()=>({courseCategory:sel.value,...(loc?{location:loc.value}:{})});
+ let original=read();
+ return {
+  patch:()=>Object.fromEntries(Object.entries(read()).filter(([k,v])=>v!==original[k])),
+  commit:()=>{original=read()},
+  refreshDefault(p){
+   inherited=effectiveCourse({type:m.type},p)||'未指定';
+   sel.options[0].textContent='沿用預設（'+inherited+'）';describe();
+  },
+  enable:ok=>{sel.disabled=!ok;if(loc)loc.disabled=!ok}
+ };
+}
 
-export function reportControls(card,m,policy,canSave,save){
- const wrap=document.createElement('div');wrap.className='report-controls';card.append(wrap);
- const label=document.createElement('label');label.textContent='課程分類';const sel=document.createElement('select');sel.setAttribute('aria-label','課程分類');for(const v of ['',...COURSE])sel.add(new Option(v||'尚未指定',v));sel.value=COURSE.includes(m.courseCategory)?m.courseCategory:'';label.append(sel);wrap.append(label);
- let loc=null;if(policy.individual===true){const l=document.createElement('label');l.textContent='文件地點（選填）';loc=document.createElement('select');loc.setAttribute('aria-label','文件地點（選填）');loc.add(new Option('使用預設',''));for(const v of policy.locations||[])loc.add(new Option(v,v));loc.value=(policy.locations||[]).includes(m.location)?m.location:'';l.append(loc);wrap.append(l);}
- const button=document.createElement('button');button.type='button';button.textContent='儲存申報設定';const state=document.createElement('p');wrap.append(button,state);let busy=false;
- const refresh=()=>{const disabled=busy||!canSave();sel.disabled=button.disabled=disabled;if(loc)loc.disabled=disabled;};
- button.onclick=async()=>{if(!canSave()||busy)return;busy=true;refresh();try{const patch={};if(sel.value!==(m.courseCategory||''))patch.courseCategory=sel.value;if(loc&&loc.value!==(m.location||''))patch.location=loc.value;if(Object.keys(patch).length){await save(patch);Object.assign(m,patch);}state.textContent='已儲存申報設定';}catch(e){state.textContent='儲存失敗：'+e.message;}finally{busy=false;refresh();}};refresh();return refresh;
+export function meetingAccess(m,{doctorId,admin=false,shared=false,chief=false,chiefTypes=[],months=[]}={}){
+ const open=admin||months.includes(m.date.slice(0,7));
+ const own=!!doctorId&&m.doctorId===doctorId;
+ const showFiles=admin||shared||own||(chief&&chiefTypes.includes(m.type));
+ const content=open&&showFiles;
+ const report=open&&(admin||(!shared&&(chief||own)));
+ const message=!open?'🔒 此月份尚未開放填寫（唯讀）':!content?(report?
+  '僅可設定申報欄位，主題、備註、連結及附件超出此帳號的管理範圍。':'此帳號無這場晨會的編輯權限。'):
+  !report?'已開放填寫，申報欄位僅供檢視。':'已開放填寫';
+ return {content,report,showFiles,message};
+}
+
+// Staff and admin edit the same fields. Compute each permission independently:
+// ordinary/shared editors and a chief with a report-only meeting never gain new rights.
+export function mountMeetingContent(card,x,{policy,all,guard,access,write,author,attachments}){
+ const heading=element('h3','',card);
+ let report;
+ function setName(p){
+  report?.refreshDefault(p);
+  heading.textContent=x.date+' · '+x.time+' · '+displayType(x.type,p)+(all?' · '+x.doctorName:'');
+ }
+ setName(policy);
+ element('p','主題、備註及參考網址將公開，請勿填寫病人個資。',card);
+ const reason=element('p','',card);reason.className='meeting-access';
+ const content=element('div','',card);
+ function field(label,tag,value,maxLength){
+  const l=element('label',label,content),n=element(tag,'',l);
+  n.value=value;n.maxLength=maxLength;return n;
+ }
+ const topic=field('晨會主題','input',x.topic||'',300);
+ const notes=field('備註','textarea',x.notes||'',4000); notes.placeholder='選填';
+ const links=element('div','',content);
+ element('p','參考網址（最多 10 筆）',links);
+ const inputs=[];
+ function add(v=''){
+  if(inputs.length>=10)return;
+  const row=element('div','',links),input=element('input','',row);
+  Object.assign(input,{type:'url',placeholder:'https://…',value:typeof v==='string'?v:'',maxLength:2000});
+  inputs.push(input);input.setAttribute('aria-label','參考網址');
+  element('button','移除',row).onclick=()=>{inputs.splice(inputs.indexOf(input),1);row.remove();mark()};
+  input.oninput=mark;
+ }
+ for(const v of (Array.isArray(x.links)?x.links:[]))add(v);
+ element('button','＋ 新增參考網址',content).onclick=()=>add();
+ report=reportControls(card,x,policy,mark);
+ const state=element('p','最後儲存：'+(x.updatedAt?.toDate?.()?.toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false})||'尚未儲存')+(x.updatedByDoctorId?' · '+(x.updatedByDoctorId==='shared'?'公用帳號':x.updatedByDoctorId==='管理員'?'管理員':'醫師 '+x.updatedByDoctorId):''),card);
+ state.setAttribute('role','status');
+ const save=element('button','儲存晨會內容',card);save.type='button';save.className='save-meeting';
+ const read=()=>({topic:topic.value,notes:notes.value,links:inputs.map(n=>n.value.trim()).filter(Boolean)});
+ let base=read(),busy=false;
+ const changedContent=()=>JSON.stringify(base)!==JSON.stringify(read());
+ function mark(){
+  const dirty=changedContent()||Object.keys(report.patch()).length>0;
+  card.dataset.dirty=String(dirty);state.textContent=dirty?'尚未儲存':'沒有未儲存的變更';
+ }
+ topic.oninput=notes.oninput=mark;
+ let holder,attachmentBox,attachmentMode;
+ if(attachments){
+  attachmentBox=element('details','',card);
+  element('summary','教學附件（上傳後立即生效）',attachmentBox);
+  attachmentBox.ontoggle=()=>{if(attachmentBox.open&&guard())loadFiles()};
+ }
+ function loadFiles(){
+  const editable=access().content;
+  if(holder&&attachmentMode===editable)return;
+  holder?.remove();holder=element('div','',attachmentBox);attachmentMode=editable;
+  element('p',editable?'附件上傳、更新與隱藏會立即生效，不需再按「儲存晨會內容」。':'目前僅能瀏覽附件。',holder);
+  const mount=element('div','',holder);
+  attachments(mount,editable,()=>guard()&&mount.isConnected&&editable===access().content);
+ }
+ function refresh(){
+  const rights=access();
+  reason.textContent=rights.message;
+  for(const n of content.querySelectorAll('input,textarea,button'))n.disabled=busy||!rights.content;
+  report.enable(!busy&&rights.report);
+  save.disabled=busy||(!rights.content&&!rights.report);
+  if(attachmentBox?.open&&guard())loadFiles();
+ }
+ save.onclick=async()=>{
+  if(!guard()||busy)return;
+  const rights=access(),patch=report.patch();
+  if((!rights.content&&changedContent())||(!rights.report&&Object.keys(patch).length)){
+   state.textContent='編輯權限已變更，尚未儲存。';return;
+  }
+  busy=true;refresh();
+  try{
+   if(changedContent()){
+    const values=read();
+    for(const v of values.links){
+     let url;try{url=new URL(v)}catch{}
+     if(!url||!['http:','https:'].includes(url.protocol)||v.length>2000)throw Error('請輸入有效的 HTTP/HTTPS 網址');
+    }
+    // Avoid replacing a concurrent review's newly filled topic when editing only notes.
+    for(const [key,value] of Object.entries(values)){
+     if(x[key]==null||JSON.stringify(value)!==JSON.stringify(base[key]))
+      patch[key]=typeof value==='string'?value.trim():value;
+    }
+    patch.updatedByDoctorId=author;
+   }
+   if(!Object.keys(patch).length){state.textContent='沒有未儲存的變更';return}
+   state.textContent='儲存中…';await write(patch);
+   if(!guard())return;
+   Object.assign(x,patch);base=read();report.commit();card.dataset.dirty='false';
+   state.textContent='已成功儲存 · '+new Date().toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false});
+  }catch(e){if(guard())state.textContent='儲存失敗，已保留編輯內容。'+e.message;}
+  finally{busy=false;refresh()}
+ };
+ refresh();return {refresh,setName};
 }

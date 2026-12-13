@@ -1,5 +1,5 @@
 // V5.112: recording registry helpers. No patient content or OAuth credentials.
-import {TYPES,canEdit} from './minutes-model.mjs';
+import {TYPES,canEdit} from './minutes-model.mjs?v=51205';
 export const SHARED_EMAIL='tucheng.oph@gmail.com';
 export const DEFAULT_POLICY=Object.freeze({retentionMonths:0,maxUploadMB:2048,folderId:''});
 export const RETENTION_OPTIONS=[0,6,12,24,36,60];
