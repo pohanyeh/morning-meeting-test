@@ -1,13 +1,13 @@
-import {mountOverview,overviewSource} from './ai-overview.mjs?v=51205';
-import {displayType} from './hospital-report.mjs?v=51205';
-import {subscribeJobs,revokeJob} from './background-client.mjs?v=51205';
-import {activeJob,jobText,jobStatuses} from './background-model.mjs?v=51205';
+import {mountOverview,overviewSource} from './ai-overview.mjs?v=51206';
+import {displayType} from './hospital-report.mjs?v=51206';
+import {subscribeJobs,revokeJob} from './background-client.mjs?v=51206';
+import {activeJob,jobText,jobStatuses} from './background-model.mjs?v=51206';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import {getAuth,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {getFirestore,doc,collection,query,orderBy,limit,getDocsFromServer,getDocFromServer,setDoc,serverTimestamp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import {firebaseConfig} from './firebase-config.js';
-import {setNavUser} from './site-nav.js?v=51205';
-import {TYPES} from './minutes-model.mjs?v=51205';
+import {setNavUser} from './site-nav.js?v=51206';
+import {TYPES} from './minutes-model.mjs?v=51206';
 const $=id=>document.getElementById(id),db=getFirestore(initializeApp(firebaseConfig)),auth=getAuth(),policy=doc(db,'settings','automation');
 let names={};
 const overview=mountOverview($('aiOverview'),{
@@ -16,7 +16,7 @@ const overview=mountOverview($('aiOverview'),{
  allowed:()=>admin&&firebaseConfig.projectId==='morning-meeting-test'
 });
 const presSettings=document.createElement('details');presSettings.innerHTML='<summary>簡報附件與 AI 容量設定</summary>'; $('saveDefaults').after(presSettings);const presInputs={};for(const [k,label,def,min,max,scale] of [['maxFiles','每場有效附件份數',3,1,10,1],['maxBytes','單檔容量 MB',100,1,200,1000000],['aiFiles','AI 附件份數',5,1,10,1],['aiPages','AI 文件總頁數',200,1,500,1],['aiBytes','AI 文件合計 MB',100,1,200,1000000]]){const l=document.createElement('label');l.textContent=label+' ';const n=document.createElement('input');n.type='number';n.min=min;n.max=max;n.step=1;n.value=def;l.append(n);presSettings.append(l);presInputs[k]={n,def,scale,min,max};}const presSave=document.createElement('button');presSave.type='button';presSave.textContent='儲存附件設定';presSettings.append(presSave);presSave.onclick=async()=>{if(!admin)return;try{const data={};for(const [k,{n,min,max,scale}] of Object.entries(presInputs)){const v=Number(n.value);if(!Number.isSafeInteger(v)||v<min||v>max)throw Error('附件限制超過允許範圍');data[k]=v*scale;}await setDoc(doc(db,'settings','presentationPolicy'),{...data,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid});$('status').textContent='附件設定已儲存';}catch(e){$('status').textContent=e.message;}};
-const features={detect:['自動偵測 Google Meet 錄影',true],pair:['明確時間自動配對（不自動分享）',true],rename:['自動命名及歸檔（尚未開放）',false],ai:['允許已授權的 AI 背景生成',true],draft:['無既有草稿時自動儲存 AI 草稿',true],export:['審核後自動 Word/PDF',true],retry:['可安全重試的失敗最多再試兩輪',true],remind:['統計未完成及逾期晨會',true]};
+const features={detect:['自動偵測 Google Meet 錄影',true],pair:['明確時間自動配對（不自動分享）',true],rename:['自動命名及歸檔（尚未開放）',false],ai:['允許已授權的 AI 背景撰寫',true],draft:['無既有草稿時自動儲存 AI 草稿',true],export:['審核後自動 Word/PDF',true],retry:['可安全重試的失敗最多再試兩輪',true],remind:['統計未完成及逾期晨會',true]};
 let epoch=0,admin=false,stopJobs=null,meetingNames=new Map();function check(root,id,label,available=true){const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.id=id;c.disabled=!available;l.append(c,document.createTextNode(label));$(root).append(l);return c;}
 for(const [key,[label,available]] of Object.entries(features))check('features',key,label,available);TYPES.forEach((t,i)=>{check('types','type'+i,t);check('defaultTypes','default'+i,t)});
 $('saveDefaults').onclick=async()=>{if(!admin)return;try{await setDoc(doc(db,'settings','backgroundDefaults'),{aiTypes:TYPES.filter((_,i)=>$('default'+i).checked),updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid});$('status').textContent='AI 預設勾選已儲存';}catch(e){$('status').textContent=e.message}};

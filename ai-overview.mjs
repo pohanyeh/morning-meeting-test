@@ -106,7 +106,7 @@ export function mountOverview(root,{read, recent, displayName, labels, allowed})
     }
     add(body,'p','僅統計自動首次建稿的預留額度，不含手動生成。實際費用請查看供應商帳單。');
     add(body,'h3','已儲存的政策');
-    add(body,'p','AI 生成 '+state(ai)+' · 自動化 '+state(master)+' · 首次建稿 '+state(policy));
+    add(body,'p','AI 撰寫晨會紀錄 '+state(ai)+' · 自動化 '+state(master)+' · 首次建稿 '+state(policy));
     if(policy){
       const info=[
         Array.isArray(policy.types) ? '選定 '+new Set(policy.types).size+' 種晨會' : '類型不明',

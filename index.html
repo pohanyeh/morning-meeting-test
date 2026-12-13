@@ -39,6 +39,12 @@ section[aria-label="每月晨會表"]>h2{font-size:23px;line-height:25.5px}
 #scheduleDownload>summary{justify-content:flex-start;flex-wrap:wrap;gap:3px 10px;padding-right:88px!important}
 #downloadMonth{font-size:.94em;font-weight:600;color:#c0ddff;white-space:nowrap}
 @media(max-width:480px){#scheduleDownload{padding:0 4px}#scheduleDownload>summary{padding-left:9px!important;padding-right:70px!important;font-size:16px;gap:3px 6px}}
+.meeting-list .location-col{min-width:calc(5.6em + 24px)}
+.table-hint{display:flex;align-items:center;justify-content:center;gap:7px;background:#1e3954;color:#c3e3ff;
+ border:1px solid #3f6488;border-radius:8px;font-size:14px;font-weight:600;padding:5px 10px;margin:6px 0 9px}
+.table-hint[hidden]{display:none}
+.table-hint span{font-size:20px;line-height:1.2}
+@media print{.table-hint{display:none}}
 </style>
 </head>
 <body><main>
@@ -61,13 +67,32 @@ section[aria-label="每月晨會表"]>h2{font-size:23px;line-height:25.5px}
 </div>
 <div class="stats"><section><h2>本月各會議數量</h2><label>月份 <select id="typeMonth"></select></label><div class="scroll"><table><thead><tr><th>會議種類</th><th class="number">場次</th><th>負責醫師</th></tr></thead><tbody id="typeBody"></tbody></table></div><p class="summary" id="typeSummary"></p></section><section><h2>本月各醫師場次</h2><label>月份 <select id="doctorMonth"></select></label><div class="scroll"><table><thead><tr><th>醫師姓名</th><th class="number">全部場次</th><th class="number">平均分配計數</th></tr></thead><tbody id="doctorBody"></tbody></table></div><p class="summary">平均分配計數不含科事務會議及 RRC 會議。</p></section></div></div></div></main><div id="printSheet" aria-hidden="true"></div>
 <script type="module">
-import {publishedSchedule} from './schedule-public.mjs?v=51205';
-import {mountPresentations,presentationConfigured,clearPresentationPreviews,presentationCall} from './presentation-client.mjs?v=51205';
-import {HEADERS,WIDTHS,reportRow,displayType,effectiveCourse,locationFor} from './hospital-report.mjs?v=51205';
+// Each scroll region has its own hint. Recalculate on filters, data and viewport changes.
+for(const table of document.querySelectorAll('.scroll > table.calendar,.scroll > table.meeting-list')){
+ const wrapper=table.parentElement;
+ const hint=document.createElement('div');
+ hint.className='table-hint';hint.hidden=true;
+ hint.id=table.classList.contains('calendar')?'calendarHint':'listHint';
+ hint.innerHTML='<span aria-hidden="true">↔</span> 左右滑動查看更多';
+ wrapper.before(hint);
+ const update=()=>{
+  const overflow=wrapper.clientWidth>0&&wrapper.scrollWidth>wrapper.clientWidth+1;
+  hint.hidden=!overflow;
+  if(overflow){wrapper.tabIndex=0;wrapper.setAttribute('aria-describedby',hint.id)}
+  else{wrapper.removeAttribute('tabindex');wrapper.removeAttribute('aria-describedby')}
+ };
+ if(window.ResizeObserver){const observer=new ResizeObserver(update);observer.observe(wrapper);observer.observe(table)}
+ else{new MutationObserver(update).observe(table,{subtree:true,childList:true});window.addEventListener('resize',update)}
+ update()
+}
+
+import {publishedSchedule} from './schedule-public.mjs?v=51206';
+import {mountPresentations,presentationConfigured,clearPresentationPreviews,presentationCall} from './presentation-client.mjs?v=51206';
+import {HEADERS,WIDTHS,reportRow,displayType,effectiveCourse,locationFor} from './hospital-report.mjs?v=51206';
 let hospitalPolicy={},hospitalMeet=false;
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import {getFirestore,collection,onSnapshot,doc,getDocFromServer} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
-import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51205';
+import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51206';
 import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithCredential,signOut} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {firebaseConfig, googleClientId} from './firebase-config.js';
 

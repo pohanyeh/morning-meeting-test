@@ -20,7 +20,8 @@ function element(tag,text,parent){
 }
 export function reportControls(card,m,policy,onChange){
  const wrap=element('details','',card);wrap.className='report-controls';
- const summary=element('summary','',wrap);
+ const summary=element('summary','課程分類',wrap);
+ const selection=element('p','',wrap);selection.className='course-description';
  const label=element('label','課程分類',wrap);
  const sel=element('select','',label);
  sel.setAttribute('aria-label','課程分類');
@@ -30,7 +31,7 @@ export function reportControls(card,m,policy,onChange){
  sel.add(new Option('未指定（不沿用預設）',NO_COURSE));
  sel.value=COURSE.includes(m.courseCategory)||m.courseCategory===NO_COURSE?m.courseCategory:'';
  function describe(){
-  summary.textContent='課程分類 · '+(sel.value===NO_COURSE?'未指定（個別設定）':sel.value?sel.value+'（個別設定）':inherited+'（沿用預設）');
+  selection.textContent=(sel.value===NO_COURSE?'未指定（個別設定）':sel.value?sel.value+'（個別設定）':inherited+'（沿用預設）');
  }
  describe();
  sel.onchange=()=>{describe();onChange()};
@@ -70,7 +71,8 @@ export function meetingAccess(m,{doctorId,admin=false,shared=false,chief=false,c
 // Staff and admin edit the same fields. Compute each permission independently:
 // ordinary/shared editors and a chief with a report-only meeting never gain new rights.
 export function mountMeetingContent(card,x,{policy,all,guard,access,write,author,attachments}){
- const heading=element('h3','',card);
+ const top=element('div','',card);top.className='meeting-top';
+ const heading=element('h3','',top);
  let report;
  function setName(p){
   report?.refreshDefault(p);
@@ -78,16 +80,16 @@ export function mountMeetingContent(card,x,{policy,all,guard,access,write,author
  }
  setName(policy);
  element('p','主題、備註及參考網址將公開，請勿填寫病人個資。',card);
- const reason=element('p','',card);reason.className='meeting-access';
+ const reason=element('span','',top);reason.className='meeting-access';
  const content=element('div','',card);
  function field(label,tag,value,maxLength){
-  const l=element('label',label,content),n=element(tag,'',l);
+  const l=element('label',label,content),n=element(tag,'',l);l.className='content-label';
   n.value=value;n.maxLength=maxLength;return n;
  }
  const topic=field('晨會主題','input',x.topic||'',300);
  const notes=field('備註','textarea',x.notes||'',4000); notes.placeholder='選填';
  const links=element('div','',content);
- element('p','參考網址（最多 10 筆）',links);
+ const linksTitle=element('p','參考網址',links);linksTitle.className='content-label';element('small','（最多 10 筆）',linksTitle);
  const inputs=[];
  function add(v=''){
   if(inputs.length>=10)return;
@@ -98,7 +100,24 @@ export function mountMeetingContent(card,x,{policy,all,guard,access,write,author
   input.oninput=mark;
  }
  for(const v of (Array.isArray(x.links)?x.links:[]))add(v);
- element('button','＋ 新增參考網址',content).onclick=()=>add();
+ const addLink=element('button','＋ 新增參考網址',content);
+ addLink.className='editor-add';addLink.onclick=()=>add();
+ let holder,attachmentBox,attachmentMode,attachmentSeen=false;
+ if(attachments){
+  attachmentBox=element('div','',card);attachmentBox.className='editor-files';
+  const caption=element('p','教學附件',attachmentBox);caption.className='content-label';
+  element('small','（上傳後立即生效）',caption);
+  // A long month may contain dozens of cards. Fetch only once near the viewport.
+  if(typeof IntersectionObserver==='function'){
+   const observer=new IntersectionObserver(entries=>{
+    if(!guard()||!attachmentBox.isConnected){observer.disconnect();return}
+    if(entries.some(entry=>entry.isIntersecting)){
+     observer.disconnect();attachmentSeen=true;loadFiles();
+    }
+   },{rootMargin:'240px'});
+   observer.observe(attachmentBox);
+  }else attachmentSeen=true;
+ }
  report=reportControls(card,x,policy,mark);
  const state=element('p','最後儲存：'+(x.updatedAt?.toDate?.()?.toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false})||'尚未儲存')+(x.updatedByDoctorId?' · '+(x.updatedByDoctorId==='shared'?'公用帳號':x.updatedByDoctorId==='管理員'?'管理員':'醫師 '+x.updatedByDoctorId):''),card);
  state.setAttribute('role','status');
@@ -111,27 +130,21 @@ export function mountMeetingContent(card,x,{policy,all,guard,access,write,author
   card.dataset.dirty=String(dirty);state.textContent=dirty?'尚未儲存':'沒有未儲存的變更';
  }
  topic.oninput=notes.oninput=mark;
- let holder,attachmentBox,attachmentMode;
- if(attachments){
-  attachmentBox=element('details','',card);
-  element('summary','教學附件（上傳後立即生效）',attachmentBox);
-  attachmentBox.ontoggle=()=>{if(attachmentBox.open&&guard())loadFiles()};
- }
  function loadFiles(){
   const editable=access().content;
   if(holder&&attachmentMode===editable)return;
   holder?.remove();holder=element('div','',attachmentBox);attachmentMode=editable;
-  element('p',editable?'附件上傳、更新與隱藏會立即生效，不需再按「儲存晨會內容」。':'目前僅能瀏覽附件。',holder);
+  if(!editable)element('small','目前僅能瀏覽附件。',holder);
   const mount=element('div','',holder);
   attachments(mount,editable,()=>guard()&&mount.isConnected&&editable===access().content);
  }
  function refresh(){
   const rights=access();
-  reason.textContent=rights.message;
+  reason.textContent=rights.message||(rights.content?'已開放填寫':'唯讀');reason.dataset.open=String(rights.content);
   for(const n of content.querySelectorAll('input,textarea,button'))n.disabled=busy||!rights.content;
   report.enable(!busy&&rights.report);
   save.disabled=busy||(!rights.content&&!rights.report);
-  if(attachmentBox?.open&&guard())loadFiles();
+  if(attachmentSeen&&guard())loadFiles();
  }
  save.onclick=async()=>{
   if(!guard()||busy)return;

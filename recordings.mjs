@@ -1,16 +1,16 @@
-import {displayType} from './hospital-report.mjs?v=51205';
+import {displayType} from './hospital-report.mjs?v=51206';
 let hospitalPolicy={};
-import {presentationCall,presentationConfigured} from './presentation-client.mjs?v=51205';
-import {jobData,newJobId} from './background-model.mjs?v=51205';
-import {promptBinding} from './background-client.mjs?v=51205';
+import {presentationCall,presentationConfigured} from './presentation-client.mjs?v=51206';
+import {jobData,newJobId,activeJob} from './background-model.mjs?v=51206';
+import {promptBinding,subscribeJobs} from './background-client.mjs?v=51206';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import {getAuth,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {getFirestore,doc,collection,query,where,getDocFromServer,getDocsFromServer,setDoc,deleteDoc,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import {firebaseConfig,googleClientId} from './firebase-config.js';
-import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51205';
-import {DEFAULT_CHIEF_TYPES} from './minutes-model.mjs?v=51205';
-import {DEFAULT_POLICY,SHARED_EMAIL,manager,scanAllowed,formal,mayPair,mayChange,driveId,driveLinks,meetCode,localDateTime,policyFrom,due,expiresOn,suggestedName,recordData,updateData,validId} from './recordings-model.mjs?v=51205';
-import {discover,discoverySummary,MEET_SCOPE,DRIVE_SCOPE} from './meet-recordings.mjs?v=51205';
+import {setNavUser,getSharedMonth,setSharedMonth} from './site-nav.js?v=51206';
+import {DEFAULT_CHIEF_TYPES} from './minutes-model.mjs?v=51206';
+import {DEFAULT_POLICY,SHARED_EMAIL,manager,scanAllowed,formal,mayPair,mayChange,driveId,driveLinks,meetCode,localDateTime,policyFrom,due,expiresOn,suggestedName,recordData,updateData,validId} from './recordings-model.mjs?v=51206';
+import {discover,discoverySummary,MEET_SCOPE,DRIVE_SCOPE} from './meet-recordings.mjs?v=51206';
 const $=id=>document.getElementById(id),db=getFirestore(initializeApp(firebaseConfig)),auth=getAuth();
 const ref=(name,id)=>doc(db,name,id),text=(id,s)=>$(id).textContent=s;
 const el=(tag,s,parent,cls)=>{const n=document.createElement(tag);n.textContent=s;if(cls)n.className=cls;parent.append(n);return n;};
@@ -28,7 +28,7 @@ function notice(s,error=false){text('status',s);$('status').classList.toggle('wa
 function setBusy(v){busy=v;for(const id of ['add','scan','savePolicy','saveRecording','closeEdit','month','filter','search','scanDrive','scanPreview','importScanned'])$(id).disabled=v;for(const b of document.querySelectorAll('#records button,#pendingRows button'))b.disabled=v;}
 function clearPlayer(){playingId='';$('playerPanel').hidden=true;$('playerFrame').removeAttribute('src');$('openDrive').removeAttribute('href');$('downloadDrive').removeAttribute('href');text('playerTitle','');}
 function clearEditor(){bgSourceSequence++;bgAttachmentLoading=false;bgAttachmentError='';editOriginal=null;editId='';editRevision=0;editInitialMeeting='';$('editPanel').hidden=true;$('recordForm').reset();$('file').readOnly=false;$('original').readOnly=false;}
-function reset(){document.getElementById('returnToMinutes')?.remove();discoveryCache=null;$('discoveryPanel').hidden=$('pendingPanel').hidden=true;$('discoveryRows').replaceChildren();$('pendingRows').replaceChildren();text('diagnostics','');$('advanced').open=false;$('scanDrive').checked=true;ready=false;setBusy(false);user=null;meetings=[];records=[];types=DEFAULT_CHIEF_TYPES;policy={...DEFAULT_POLICY};meetUrl='';clearEditor();clearPlayer();setNavUser();$('identity').textContent='';$('logout').hidden=true;$('loginHome').hidden=false;for(const id of ['controlsPanel','listPanel','managementButtons','add','scan','scanOptions','manageSettings','driveFolder'])$(id).hidden=true;$('records').replaceChildren();$('month').replaceChildren();$('search').value='';$('filter').value='all';$('scanPreview').checked=true;}
+function reset(){clearActions();document.getElementById('returnToMinutes')?.remove();discoveryCache=null;$('discoveryPanel').hidden=$('pendingPanel').hidden=true;$('discoveryRows').replaceChildren();$('pendingRows').replaceChildren();text('diagnostics','');$('advanced').open=false;$('scanDrive').checked=true;ready=false;setBusy(false);user=null;meetings=[];records=[];types=DEFAULT_CHIEF_TYPES;policy={...DEFAULT_POLICY};meetUrl='';clearEditor();clearPlayer();setNavUser();$('identity').textContent='';$('logout').hidden=true;$('loginHome').hidden=false;for(const id of ['controlsPanel','listPanel','managementButtons','add','scan','scanOptions','manageSettings','driveFolder'])$(id).hidden=true;$('records').replaceChildren();$('month').replaceChildren();$('search').value='';$('filter').value='all';$('scanPreview').checked=true;}
 function displaySize(bytes){return bytes<0?'大小未記錄':bytes>=1024**3?`${(bytes/1024**3).toFixed(2)} GB`:`${(bytes/1024**2).toFixed(1)} MB`;}
 const selectedMeeting=id=>meetings.find(m=>m.id===id);
 const canPair=m=>mayPair(user,m,types);
@@ -48,19 +48,74 @@ async function load(e,uid){
  setupControls();$('controlsPanel').hidden=$('listPanel').hidden=false;ready=true;render();if(focus){const card=[...$('records').querySelectorAll('[data-meeting-id]')].find(x=>x.dataset.meetingId===focus.id);if(card){card.style.outline='2px solid #93c5fd';card.scrollIntoView({block:'center',behavior:'auto'});}}if(playingId&&!records.some(r=>r.fileId===playingId))clearPlayer();
 }
 function matching(r,m,q){return !q||[r?.originalName,r?.fileId,r?.date,r?.type,displayType(r?.type,hospitalPolicy),r?.doctorName,m?.date,m?.type,displayType(m?.type,hospitalPolicy),m?.doctorName,m?.topic].some(v=>String(v||'').toLowerCase().includes(q));}
-function renderFile(r,root){
- const row=el('div','',root,'file-row');row.dataset.fileId=r.fileId;const info=el('div','',row);const name=el('div',suggestedName(r,records),info,'file-title');name.title='建議歸檔名稱，尚未改動 Google Drive 原始檔';
+// One AI action per meeting. Following a link never queues a billable job.
+const cleanups=[];
+function clearActions(){while(cleanups.length)cleanups.pop()()}
+function meetingAI(parent,m,files){
+ if(!m||!canPair(m)||!files.some(r=>r.sharingConfirmed&&['manual','meet'].includes(r.source)))return;
+ const id=encodeURIComponent(m.id),base='./minutes.html?aiMeeting='+id+
+  (files.length===1?'&aiFile='+encodeURIComponent(files[0].fileId):'');
+ const action=link(parent,'AI 撰寫晨會紀錄',base);
+ action.classList.add('record-ai');
+ const e=epoch;
+ let jobs=[],approved=false;
+ function paint(){
+  if(epoch!==e||!action.isConnected)return;
+  const latest=jobs.find(activeJob)||jobs[0];
+  let label='AI 撰寫晨會紀錄',url=base;
+  if(latest&&activeJob(latest)){label='查看撰寫進度';url+='&view=tasks'}
+  else if(latest&&['failed','uncertain','expired','revoked'].includes(latest.status)){
+   label='AI 重新撰寫';url+='&view=tasks';
+  }else if(approved){label='查看晨會紀錄';url='./minutes.html?record='+id}
+  else if(latest?.status==='completed'){label='查看晨會紀錄';url+='&view=draft'}
+  action.textContent=label;action.href=url;
+ }
+ // Subscribe only while this card is near the viewport. Release on filter, month or login change.
+ let unsubscribe=null;
+ function stop(){unsubscribe?.();unsubscribe=null}
+ function start(){
+  if(unsubscribe||epoch!==e||!action.isConnected)return;
+  getDocFromServer(ref('minutesApproved',m.id)).then(d=>{approved=d.exists();paint()}).catch(()=>{});
+  unsubscribe=subscribeJobs(db,m.id,rows=>{jobs=rows.filter(j=>j.kind==='ai'&&j.status!=='duplicate');paint()},
+    ()=>{if(epoch===e&&action.isConnected){action.textContent='AI 任務紀錄';action.href=base+'&view=tasks'}});
+ }
+ if(window.IntersectionObserver){
+  const observer=new IntersectionObserver(entries=>{
+   if(entries[entries.length-1].isIntersecting)start();else stop()
+  },{rootMargin:'220px'});
+  observer.observe(action);cleanups.push(()=>{observer.disconnect();stop()});
+ }else{start();cleanups.push(stop)}
+}
+function renderFile(r,root,group=null){
+ const row=el('div','',root,'file-row');row.dataset.fileId=r.fileId;
+ const info=el('div','',row),multi=group&&group.files.length>1;
+ const name=el('div',multi?'錄影 '+(group.files.indexOf(r)+1):suggestedName(r,records),info,'file-title');
+ if(multi&&r.startTime)name.textContent+=' · '+localDateTime(r.startTime).slice(-5)+(r.endTime?'–'+localDateTime(r.endTime).slice(-5):'');
+ name.title='建議歸檔名稱，尚未改動 Google Drive 原始檔';
  const state=el('small',r.published?'已配對':r.meetingId?'已配對 · 待確認分享':'待配對',info,r.published?'success':'warning');
  if(due(r,policy,today()))state.textContent+=' · 待清理';
- el('small',`${r.source==='meet'?'Google Meet':'人工補登'}${r.originalName?' · 原始檔名：'+r.originalName:''} · ${displaySize(r.sizeBytes??-1)}`,info);
- if(r.startTime)el('small',`錄影時間（台灣）：${localDateTime(r.startTime)}${r.endTime?' ～ '+localDateTime(r.endTime):''}`,info);
- const expiration=expiresOn(r,policy);el('small',r.keepForever?'重要錄影 · 永久保留':!r.meetingId?'未配對 · 暫不計保存期限':!policy.retentionMonths?'依保存政策永久保留':expiration?'保存至 '+expiration:'日期不明 · 暫無法計算期限',info);
  if(!r.published)el('small','尚未提供全科查閱；請先確認配對及 Drive 限制分享。',info,'warning');
- const acts=el('div','',row,'actions');button(acts,'播放',()=>play(r));const l=driveLinks(r.fileId);link(acts,'下載',l.download);
+ const acts=el('div','',row,'actions');button(acts,'播放',()=>play(r));
+ const l=driveLinks(r.fileId);link(acts,'下載',l.download);
  if(!r.published&&canChange(r))button(acts,'配對／確認',()=>openEditor(r));
- if(r.published&&r.sharingConfirmed&&['meet','manual'].includes(r.source)&&r.meetingId&&canPair(selectedMeeting(r.meetingId)))link(acts,'AI 生成紀錄','./minutes.html?aiMeeting='+encodeURIComponent(r.meetingId)+'&aiFile='+encodeURIComponent(r.fileId));
- if(r.source==='manual'&&r.published&&r.sharingConfirmed&&canPair(selectedMeeting(r.meetingId))){const status=el('small','讀取 AI 核准狀態…',info);showApproval(r,status);if(canPair(selectedMeeting(r.meetingId))){button(acts,'核准 AI（24 小時）',()=>manualApproval(r,'approve',status));button(acts,'撤銷核准',()=>manualApproval(r,'revoke',status));}}
- const more=el('details','',acts);el('summary','⋯',more);const menu=el('div','',more,'actions');link(menu,'Drive 播放',l.view);if(canChange(r)&&r.published)button(menu,'修正／補登',()=>openEditor(r));if(user.admin)button(menu,'移除索引',()=>removeRecord(r));
+ if(r.published&&!multi)meetingAI(acts,selectedMeeting(r.meetingId),[r]);
+ const more=el('details','',acts,'record-more'),summary=el('summary','⋯ 更多',more);
+ summary.setAttribute('aria-label','更多操作：'+suggestedName(r,records));
+ const meta=el('div','',more,'record-detail');
+ if(multi)el('small',suggestedName(r,records),meta);
+ el('small',`${r.source==='meet'?'Google Meet':'人工補登'}${r.originalName?' · 原始檔名：'+r.originalName:''} · ${displaySize(r.sizeBytes??-1)}`,meta);
+ if(r.startTime)el('small',`錄影時間（台灣）：${localDateTime(r.startTime)}${r.endTime?' ～ '+localDateTime(r.endTime):''}`,meta);
+ const expiration=expiresOn(r,policy);el('small',r.keepForever?'重要錄影 · 永久保留':!r.meetingId?'未配對 · 暫不計保存期限':!policy.retentionMonths?'依保存政策永久保留':expiration?'保存至 '+expiration:'日期不明 · 暫無法計算期限',meta);
+ const menu=el('div','',more,'actions');link(menu,'Drive 播放',l.view);
+ if(group&&!multi&&canPair(group.m))button(menu,'＋ 新增錄影',()=>openEditor(null,group.m.id));
+ if(canChange(r)&&r.published)button(menu,'編輯錄影',()=>openEditor(r));
+ if(r.source==='manual'&&r.published&&r.sharingConfirmed&&canPair(selectedMeeting(r.meetingId))){
+  const status=el('small','讀取 AI 核准狀態…',meta);
+  more.addEventListener('toggle',()=>{if(more.open)showApproval(r,status)});
+  button(menu,'核准 AI（24 小時）',()=>manualApproval(r,'approve',status));
+  button(menu,'撤銷核准',()=>manualApproval(r,'revoke',status));
+ }
+ if(user.admin)button(menu,'移除索引',()=>removeRecord(r)).className='remove-index';
 }
 async function manualApproval(r,action,status){
  if(!canPair(selectedMeeting(r.meetingId))||busy||!r.published||!r.sharingConfirmed||r.source!=='manual')return;
@@ -68,7 +123,7 @@ async function manualApproval(r,action,status){
  if(action==='approve'&&!confirm('僅核准此 TEST 錄影 24 小時。請確認整段音訊不含病患或其他敏感識別資料，且院方允許送至 Gemini API。確定核准？'))return;
  if(action==='revoke'&&!confirm('撤銷此錄影的 AI 核准？'))return;
  setBusy(true);
- try{if(action==='approve')await setDoc(ref('manualAIApprovals',r.fileId),{meetingId:r.meetingId,revision:r.revision,approvedAt:serverTimestamp(),approvedBy:uid});else await deleteDoc(ref('manualAIApprovals',r.fileId));if(current(e,uid)){notice(action==='approve'?'已核准此錄影 24 小時；可使用本人 Google 授權生成紀錄。':'已撤銷核准。');await showApproval(r,status);}}
+ try{if(action==='approve')await setDoc(ref('manualAIApprovals',r.fileId),{meetingId:r.meetingId,revision:r.revision,approvedAt:serverTimestamp(),approvedBy:uid});else await deleteDoc(ref('manualAIApprovals',r.fileId));if(current(e,uid)){notice(action==='approve'?'已核准此錄影 24 小時；可使用本人 Google 授權撰寫晨會紀錄。':'已撤銷核准。');await showApproval(r,status);}}
  catch(err){if(current(e,uid))notice('核准操作失敗：'+err.message,true);}finally{if(current(e,uid))setBusy(false);}
 }
 async function showApproval(r,status){
@@ -76,11 +131,18 @@ async function showApproval(r,status){
  status.textContent=d.exists()&&a.meetingId===r.meetingId&&a.revision===r.revision&&Number.isFinite(at)&&Number.isFinite(updated)&&updated<=at&&Date.now()>=at&&Date.now()<expiry?'AI 已核准 · 至 '+new Date(expiry).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'}):'AI 人工核准未生效（亦可使用原 TEST Meet 驗證）';}
  catch{status.textContent='無法讀取 AI 核准狀態';}
 }
-function render(){if(!ready||!user)return;const root=$('records');root.replaceChildren();const month=$('month').value,filter=$('filter').value,q=$('search').value.trim().toLowerCase(),mrows=meetings.filter(m=>formal(m)&&String(m.date).startsWith(month));const paired=records.filter(r=>r.published&&mrows.some(m=>m.id===r.meetingId)),count=new Set(paired.map(r=>r.meetingId)).size;const pending=records.filter(r=>!r.published),expired=records.filter(r=>due(r,policy,today()));text('counts',`${month||'尚無排程'} · ${count}/${mrows.length} 場已有錄影 · ${paired.length} 段 · 可見待確認 ${pending.length} 段 · 待清理 ${expired.length} 段`);
+function render(){if(!ready||!user)return;clearActions();const root=$('records');root.replaceChildren();const month=$('month').value,filter=$('filter').value,q=$('search').value.trim().toLowerCase(),mrows=meetings.filter(m=>formal(m)&&String(m.date).startsWith(month));const paired=records.filter(r=>r.published&&mrows.some(m=>m.id===r.meetingId)),count=new Set(paired.map(r=>r.meetingId)).size;const pending=records.filter(r=>!r.published),expired=records.filter(r=>due(r,policy,today()));text('counts',`${month||'尚無排程'} · ${count}/${mrows.length} 場已有錄影 · ${paired.length} 段 · 可見待確認 ${pending.length} 段 · 待清理 ${expired.length} 段`);
  const pendRoot=$('pendingRows');pendRoot.replaceChildren();const monthPending=pending.filter(r=>!r.meetingId||String(r.date).startsWith(month));const visiblePending=monthPending.filter(r=>matching(r,selectedMeeting(r.meetingId),q));$('pendingPanel').hidden=filter!=='all';text('pendingTitle',`待處理錄影（${visiblePending.length}）`);if(filter==='all'){for(const r of visiblePending)renderFile(r,pendRoot);if(!visiblePending.length)el('p','目前沒有待處理錄影。',pendRoot,'muted');}
  if(!meetings.some(formal))el('p','尚無 Firestore 正式晨會排程，請先由管理員同步完整 Python 排程。',root,'warning');
  if(filter==='pending'||filter==='due'){const rows=(filter==='pending'?pending:expired).filter(r=>matching(r,selectedMeeting(r.meetingId),q));for(const r of rows){const parent=el('div','',root,'meeting-card');el('h3',r.meetingId?`${r.date} · ${displayType(r.type,hospitalPolicy)} · ${r.doctorName}`:'尚未配對場次',parent);renderFile(r,parent);}if(!rows.length)el('p',filter==='pending'?'目前沒有可見的待配對／待確認錄影。':'目前沒有符合條件的待清理錄影。',root,'muted');setBusy(busy);return;}
- let shown=0;for(const m of mrows){const files=records.filter(r=>r.meetingId===m.id),has=files.some(r=>r.published);if((filter==='linked'&&!has)||(filter==='missing'&&has)||(!matching(null,m,q)&&!files.some(r=>matching(r,m,q))))continue;shown++;const box=el('div','',root,'meeting-card');box.dataset.meetingId=m.id;const heading=el('div','',box,'meeting-head');el('strong',`${m.date} · ${m.time} · ${displayType(m.type,hospitalPolicy)} · ${m.doctorName}`,heading);const actions=el('div','',heading,'actions');el('span',has?`${files.filter(r=>r.published).length} 段錄影`:'尚無正式錄影',actions,has?'success':'muted');if(canPair(m)){const more=el('details','',actions);el('summary','⋯',more);button(more,'補登',()=>openEditor(null,m.id));}for(const r of files)if(r.published||filter==='missing')renderFile(r,box);}
+ let shown=0;for(const m of mrows){const files=records.filter(r=>r.meetingId===m.id),has=files.some(r=>r.published);if((filter==='linked'&&!has)||(filter==='missing'&&has)||(!matching(null,m,q)&&!files.some(r=>matching(r,m,q))))continue;shown++;const box=el('div','',root,'meeting-card');box.dataset.meetingId=m.id;const heading=el('div','',box,'meeting-head');el('strong',`${m.date} · ${m.time} · ${displayType(m.type,hospitalPolicy)} · ${m.doctorName}`,heading);const actions=el('div','',heading,'actions');el('span',has?`${files.filter(r=>r.published).length} 段錄影`:'尚無正式錄影',actions,has?'success':'muted');const published=files.filter(r=>r.published);
+ if(!has&&canPair(m))button(actions,'＋ 新增錄影',()=>openEditor(null,m.id));
+ for(const r of files)if(r.published||filter==='missing')renderFile(r,box,r.published?{m,files:published}:null);
+ if(published.length>1&&canPair(m)){
+  const footer=el('div','',box,'actions record-group-actions');
+  meetingAI(footer,m,published);button(footer,'＋ 新增錄影',()=>openEditor(null,m.id));
+ }
+ }
  const orphan=records.filter(r=>r.meetingId&&r.date?.startsWith(month)&&!mrows.some(m=>m.id===r.meetingId)&&matching(r,null,q)&&filter!=='missing'&&r.published);for(const r of orphan){shown++;const b=el('div','',root,'meeting-card');el('h3',`${r.date} · ${displayType(r.type,hospitalPolicy)} · ${r.doctorName}（歷史場次）`,b);renderFile(r,b);}
  if(!shown)el('p','本月沒有符合篩選條件的場次。',root,'muted');setBusy(busy);
 }
@@ -92,7 +154,7 @@ async function saveRecording(ev){ev.preventDefault();if(!ready||!user||busy)retu
  let data;if(!editId){const size=$('size').value===''?-1:Number($('size').value);if(!Number.isFinite(size)||size<-1||size>policy.maxUploadMB)throw Error('已知人工上傳檔案大小超過設定或格式不符');if(name&&!/\.(mp4|mov|webm)$/i.test(name.trim()))throw Error('原始檔名須為 MP4／MOV／WebM，或留空待確認');data=recordData({fileId,meeting:selected||null,originalName:name,sizeBytes:size<0?-1:Math.round(size*1024**2),sharingConfirmed:acl,keepForever,uid,stamp});}
  const bg=!$('bgConsentPanel').hidden&&$('bgConsent').checked;let bgId='',bgData=null;if(bg){if(bgAttachmentLoading||bgAttachmentError)throw Error(bgAttachmentLoading?'請先完成附件來源讀取':bgAttachmentError);if(!confirm('確認所選 TEST 錄影及附件均無病患識別資訊，院方允許 Gemini API 分析且可能產生費用？此核准限24小時。'))return;const selectedInputs=[...$('bgOtherFiles').querySelectorAll('input:checked')];const attachments=selectedInputs.filter(x=>x.dataset.source==='presentation').map(x=>({id:x.value,revision:Number(x.dataset.revision)}));const other=selectedInputs.filter(x=>x.dataset.source!=='presentation').map(x=>({fileId:x.value,revision:Number(x.dataset.revision)}));if(other.length>3)throw Error('合計最多4段錄影');const binding=await promptBinding(db,id);ensure(e,uid);bgId=newJobId();bgData=jobData({kind:'ai',meetingId:id,user:auth.currentUser,stamp:serverTimestamp(),files:[{fileId,revision:editRevision+1},...other],binding,attachments});}
  setBusy(true);ensure(e,uid);if(editId){const originalId=editId,revision=editRevision;await runTransaction(db,async tx=>{ensure(e,uid);const old=await tx.get(ref('recordings',originalId));ensure(e,uid);if(!old.exists()||old.data().revision!==revision)throw Error('錄影版本已變更，請重新讀取');const before=old.data();if(!canChange({...before,fileId:originalId}))throw Error('無修正權限');const newMeeting=id===before.meetingId?undefined:selected||null;const next=updateData(before,{meeting:newMeeting,originalName:name,sharingConfirmed:acl,keepForever,uid,stamp:serverTimestamp()});tx.set(ref('recordings',originalId),next);if(bgData){if(!next.published||next.meetingId!==bgData.meetingId||next.revision!==bgData.revisions[0])throw Error('核准來源版本不符');tx.set(ref('backgroundJobs',bgId),bgData);}});}else{await setDoc(ref('recordings',fileId),data);}ensure(e,uid);saved=acl?'錄影已配對並列入全科清單；實際播放仍受 Drive 權限限制。':'錄影資料已儲存，等待配對或分享確認。';if(bgData)saved+=' 已提交背景 AI 任務。';clearEditor();await load(e,uid);notice(saved);if(bgData){const a=el('a','查看此場背景任務',$('status'));a.href='./minutes.html?aiMeeting='+encodeURIComponent(id);a.style.marginLeft='8px';}}catch(err){if(current(e,uid))notice((saved?'資料已儲存，但重新讀取失敗：':'儲存失敗：')+err.message,true);}finally{if(current(e,uid))setBusy(false);}}
-async function removeRecord(r){if(!user?.admin||busy||!confirm('僅移除網站錄影索引，不會刪除 Google Drive 檔案。確定移除？'))return;const e=epoch,uid=auth.currentUser.uid;setBusy(true);try{await runTransaction(db,async tx=>{ensure(e,uid);const old=await tx.get(ref('recordings',r.fileId));ensure(e,uid);if(!old.exists()||old.data().revision!==r.revision)throw Error('錄影已被修改，請重新讀取');tx.delete(ref('recordings',r.fileId));});ensure(e,uid);if(playingId===r.fileId)clearPlayer();await load(e,uid);notice('已移除網站索引，Drive 檔案保留。若仍需永久刪除，由管理員於 Drive 確認。');}catch(err){if(current(e,uid))notice('移除失敗：'+err.message,true);}finally{if(current(e,uid))setBusy(false);}}
+async function removeRecord(r){if(!user?.admin||busy||!confirm('移除「'+suggestedName(r,records)+'」的錄影索引？')||!confirm('僅移除網站錄影索引，不會刪除 Google Drive 檔案。確定移除？'))return;const e=epoch,uid=auth.currentUser.uid;setBusy(true);try{await runTransaction(db,async tx=>{ensure(e,uid);const old=await tx.get(ref('recordings',r.fileId));ensure(e,uid);if(!old.exists()||old.data().revision!==r.revision)throw Error('錄影已被修改，請重新讀取');tx.delete(ref('recordings',r.fileId));});ensure(e,uid);if(playingId===r.fileId)clearPlayer();await load(e,uid);notice('已移除網站索引，Drive 檔案保留。若仍需永久刪除，由管理員於 Drive 確認。');}catch(err){if(current(e,uid))notice('移除失敗：'+err.message,true);}finally{if(current(e,uid))setBusy(false);}}
 async function savePolicy(){if(!user?.admin||busy)return;const e=epoch,uid=auth.currentUser.uid;try{const folder=$('folder').value.trim(),next=policyFrom({retentionMonths:Number($('retention').value),maxUploadMB:Number($('uploadLimit').value),folderId:folder?driveId(folder,true):''});setBusy(true);await setDoc(ref('settings','recordingPolicy'),{...next,updatedAt:serverTimestamp(),updatedBy:uid});ensure(e,uid);policy=next;setupControls();render();notice('錄影設定已儲存。到期只提示，未自動刪除任何檔案。');}catch(err){if(current(e,uid))notice('設定儲存失敗：'+err.message,true);}finally{if(current(e,uid))setBusy(false);}}
 function loadGIS(){if(gisLoaded||document.getElementById('recordingGIS'))return;const script=document.createElement('script');script.id='recordingGIS';script.src='https://accounts.google.com/gsi/client';script.async=true;script.onload=()=>{gisLoaded=true;};script.onerror=()=>{script.remove();gisLoaded=false;};document.head.append(script);}
 function showDiscovery(result,deniedDrive){
