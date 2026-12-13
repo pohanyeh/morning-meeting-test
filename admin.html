@@ -6,6 +6,21 @@
  #meetingEditor .meeting-access{color:#bcd8f9}
  #meetingEditor [role=status]{margin:12px 0 8px}
  #meetingEditor :is(h3,button,label){overflow-wrap:anywhere;max-width:100%}
+ /* H4: one content inset inside each meeting card; labels and dividers stay flush. */
+ #meetingEditor{--meeting-inset:24px}
+ @media(max-width:600px){#meetingEditor{--meeting-inset:12px}}
+ #meetingEditor section>.meeting-top+p,
+ #meetingEditor section p.content-label~div,
+ #meetingEditor section>.editor-files>div,
+ #meetingEditor section>.report-controls>:not(summary),
+ #meetingEditor section>p[role=status]{margin-inline-start:var(--meeting-inset);min-width:0}
+ #meetingEditor section label.content-label>:is(input,textarea),
+ #meetingEditor section>label>select,
+ #meetingEditor section>div:not(.editor-files)>.editor-add{
+   margin-inline-start:var(--meeting-inset);
+   max-width:calc(100% - var(--meeting-inset));
+ }
+ #meetingEditor section>label{grid-template-columns:minmax(0,1fr)}
  #meetingEditor textarea{min-width:0}
  @media(max-width:600px){#meetingEditor .save-meeting{width:100%}#meetingEditor summary{padding:10px 0}}
  #group-ai details{margin:10px 0}#group-ai #backgroundLink{padding:0 8px}
