@@ -28,13 +28,26 @@ function notice(s,error=false){text('status',s);$('status').classList.toggle('wa
 function setBusy(v){busy=v;for(const id of ['add','scan','savePolicy','saveRecording','closeEdit','month','filter','search','scanDrive','scanPreview','importScanned'])$(id).disabled=v;for(const b of document.querySelectorAll('#records button,#pendingRows button'))b.disabled=v;}
 function clearPlayer(){playingId='';$('playerPanel').hidden=true;$('playerFrame').removeAttribute('src');$('openDrive').removeAttribute('href');$('downloadDrive').removeAttribute('href');text('playerTitle','');}
 function clearEditor(){bgSourceSequence++;bgAttachmentLoading=false;bgAttachmentError='';editOriginal=null;editId='';editRevision=0;editInitialMeeting='';$('editPanel').hidden=true;$('recordForm').reset();$('file').readOnly=false;$('original').readOnly=false;}
-function reset(){clearActions();document.getElementById('returnToMinutes')?.remove();discoveryCache=null;$('discoveryPanel').hidden=$('pendingPanel').hidden=true;$('discoveryRows').replaceChildren();$('pendingRows').replaceChildren();text('diagnostics','');$('advanced').open=false;$('scanDrive').checked=true;ready=false;setBusy(false);user=null;meetings=[];records=[];types=DEFAULT_CHIEF_TYPES;policy={...DEFAULT_POLICY};meetUrl='';clearEditor();clearPlayer();setNavUser();$('identity').textContent='';$('logout').hidden=true;$('loginHome').hidden=false;for(const id of ['controlsPanel','listPanel','managementButtons','add','scan','scanOptions','manageSettings','driveFolder'])$(id).hidden=true;$('records').replaceChildren();$('month').replaceChildren();$('search').value='';$('filter').value='all';$('scanPreview').checked=true;}
+function reset(){clearActions();document.getElementById('returnToMinutes')?.remove();discoveryCache=null;$('discoveryPanel').hidden=$('pendingPanel').hidden=true;$('discoveryRows').replaceChildren();$('pendingRows').replaceChildren();text('diagnostics','');$('diagnosticsPanel').open=$('manageSettings').open=false;$('driveFolder').removeAttribute('href');$('folder').value='';$('scanDrive').checked=true;ready=false;setBusy(false);user=null;meetings=[];records=[];types=DEFAULT_CHIEF_TYPES;policy={...DEFAULT_POLICY};meetUrl='';clearEditor();clearPlayer();setNavUser();$('identity').textContent='';$('logout').hidden=true;$('loginHome').hidden=false;for(const id of ['controlsPanel','listPanel','managementButtons','add','scanPanel','scan','scanOptions','diagnosticsPanel','manageSettings','driveFolder'])$(id).hidden=true;$('records').replaceChildren();$('month').replaceChildren();$('search').value='';$('filter').value='all';$('scanPreview').checked=true;}
 function displaySize(bytes){return bytes<0?'大小未記錄':bytes>=1024**3?`${(bytes/1024**3).toFixed(2)} GB`:`${(bytes/1024**2).toFixed(1)} MB`;}
 const selectedMeeting=id=>meetings.find(m=>m.id===id);
 const canPair=m=>mayPair(user,m,types);
 const canChange=r=>mayChange(user,r,meetings,types);
 function hasEdit(){return manager(user)||meetings.some(canPair);}
-function setupControls(){const p=policy;$('manageSettings').hidden=!user.admin;$('retention').value=String(p.retentionMonths);$('uploadLimit').value=String(p.maxUploadMB);$('folder').value=p.folderId?`https://drive.google.com/drive/folders/${p.folderId}`:'';$('add').hidden=!hasEdit();const canScan=scanAllowed(user,auth.currentUser?.email);$('scan').hidden=!canScan;$('scanOptions').hidden=!canScan;$('driveFolder').hidden=!(hasEdit()&&p.folderId);if(p.folderId)$('driveFolder').href=`https://drive.google.com/drive/folders/${p.folderId}`;else $('driveFolder').removeAttribute('href');$('managementButtons').hidden=!(hasEdit()||canScan);}
+function setupControls(){
+ const p=policy, edit=hasEdit(), canScan=scanAllowed(user,auth.currentUser?.email);
+ $('managementButtons').hidden=$('add').hidden=!edit;
+ $('driveFolder').hidden=!(edit&&p.folderId);
+ if(edit&&p.folderId)$('driveFolder').href='https://drive.google.com/drive/folders/'+p.folderId;
+ else $('driveFolder').removeAttribute('href');
+ for(const id of ['scanPanel','scan','scanOptions','diagnosticsPanel'])$(id).hidden=!canScan;
+ $('manageSettings').hidden=!user.admin;
+ if(user.admin){
+  $('retention').value=String(p.retentionMonths);
+  $('uploadLimit').value=String(p.maxUploadMB);
+  $('folder').value=p.folderId?'https://drive.google.com/drive/folders/'+p.folderId:'';
+ }
+}
 async function load(e,uid){
  const isMgr=manager(user),col=collection(db,'recordings');
  const lists=isMgr?[getDocsFromServer(col)]:[getDocsFromServer(query(col,where('published','==',true))),getDocsFromServer(query(col,where('createdBy','==',uid)))];
@@ -86,6 +99,7 @@ function meetingAI(parent,m,files){
   observer.observe(action);cleanups.push(()=>{observer.disconnect();stop()});
  }else{start();cleanups.push(stop)}
 }
+let extraIndex=0;
 function renderFile(r,root,group=null){
  const row=el('div','',root,'file-row');row.dataset.fileId=r.fileId;
  const info=el('div','',row),multi=group&&group.files.length>1;
@@ -101,12 +115,17 @@ function renderFile(r,root,group=null){
  if(r.published&&!multi)meetingAI(acts,selectedMeeting(r.meetingId),[r]);
  const more=el('details','',acts,'record-more'),summary=el('summary','⋯ 更多',more);
  summary.setAttribute('aria-label','更多操作：'+suggestedName(r,records));
- const meta=el('div','',more,'record-detail');
+ // Keep the disclosure in the toolbar. Its panel occupies a separate full-width grid row.
+ const extra=el('div','',row,'record-extra');
+ extra.id='record-extra-'+(++extraIndex);extra.hidden=true;
+ summary.setAttribute('aria-controls',extra.id);
+ more.addEventListener('toggle',()=>{extra.hidden=!more.open});
+ const meta=el('div','',extra,'record-detail');
  if(multi)el('small',suggestedName(r,records),meta);
  el('small',`${r.source==='meet'?'Google Meet':'人工補登'}${r.originalName?' · 原始檔名：'+r.originalName:''} · ${displaySize(r.sizeBytes??-1)}`,meta);
  if(r.startTime)el('small',`錄影時間（台灣）：${localDateTime(r.startTime)}${r.endTime?' ～ '+localDateTime(r.endTime):''}`,meta);
  const expiration=expiresOn(r,policy);el('small',r.keepForever?'重要錄影 · 永久保留':!r.meetingId?'未配對 · 暫不計保存期限':!policy.retentionMonths?'依保存政策永久保留':expiration?'保存至 '+expiration:'日期不明 · 暫無法計算期限',meta);
- const menu=el('div','',more,'actions');link(menu,'Drive 播放',l.view);
+ const menu=el('div','',extra,'actions');link(menu,'Drive 播放',l.view);
  if(group&&!multi&&canPair(group.m))button(menu,'＋ 新增錄影',()=>openEditor(null,group.m.id));
  if(canChange(r)&&r.published)button(menu,'編輯錄影',()=>openEditor(r));
  if(r.source==='manual'&&r.published&&r.sharingConfirmed&&canPair(selectedMeeting(r.meetingId))){
